@@ -6,6 +6,7 @@ con comprobantes, archivo ACH y reporte SIPE.
 
 - Producto: [PRD del MVP](docs/prd-mvp.md)
 - Diseño: [sistema de diseño](docs/design/design-system.md), [tokens](docs/design/tokens.json) y [pantallas clave](docs/design/key-pages/)
+- Requisitos funcionales de lo construido: [FRD por módulo](docs/frd/README.md)
 - Pendientes de validar: [preguntas abiertas de implementación](docs/open-questions.md)
 
 ## Estructura
@@ -60,7 +61,7 @@ pnpm build
 
 ### Invitaciones e importación
 
-- **Invitaciones**: en _Usuarios y permisos_ un administrador invita por correo con un rol y, para RR. HH. o Consulta, las empresas que puede ver. La web muestra un enlace de un solo uso (vence en 7 días) para enviarlo; quien lo abre crea su cuenta con ese correo y entra directo. Siempre queda al menos un administrador.
+- **Invitaciones**: en _Usuarios y permisos_ un administrador invita por correo con un rol y, para RR. HH. o Consulta, las empresas que puede ver. La invitación se envía por **Resend** (`RESEND_API_KEY` y `EMAIL_FROM` en un dominio verificado); la web también muestra el enlace de un solo uso (vence en 7 días) por si el correo no llega, y «Reenviar» emite uno nuevo. Quien lo abre crea su cuenta con ese correo y entra directo. Siempre queda al menos un administrador.
 - **Importar desde Excel**: en _Colaboradores › Importar Excel_ se descarga la plantilla (.xlsx con listas para banco y tipo de cuenta), se sube el archivo (.xlsx o CSV) y Peopletrak valida cada fila con las mismas reglas que el alta individual, antes de guardar nada. Se importan las filas válidas en una sola transacción; volver a subir el archivo no duplica a nadie.
 
 ### Base de datos
