@@ -1,0 +1,275 @@
+/**
+ * Peopletrak database schema (PostgreSQL, Drizzle ORM).
+ *
+ * Multi-tenant: every tenant row carries `organization_id`, and isolation is
+ * enforced twice — by the service layer and by Row-Level Security policies
+ * (see migrations/0001_rls_and_guards.sql). Legal tables are global.
+ *
+ * Sensitive fields (cédula, bank accounts) are stored encrypted at field level
+ * (`*_encrypted`), with a last-4 copy for masked display and a keyed hash for
+ * uniqueness checks without decrypting.
+ */
+import { sql } from 'drizzle-orm';
+import {
+  bigserial,
+  boolean,
+  date,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+const id = () => uuid('id').primaryKey().defaultRandom();
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull().defaultNow();
+const organizationId = () =>
+  uuid('organization_id')
+    .notNull()
+    .references(() => organizations.id);
+const money = (name: string) => numeric(name, { precision: 14, scale: 2 });
+
+// ── Enums ──────────────────────────────────────────────────────────────────
+export const payFrequency = pgEnum('pay_frequency', ['quincenal', 'mensual']);
+export const membershipRole = pgEnum('membership_role', ['admin_org', 'rrhh', 'consulta']);
+export const idDocumentType = pgEnum('id_document_type', ['cedula', 'pasaporte']);
+export const contractType = pgEnum('contract_type', ['indefinido']);
+export const salaryType = pgEnum('salary_type', ['mensual', 'por_hora']);
+export const bankAccountType = pgEnum('bank_account_type', ['ahorros', 'corriente']);
+export const employeeStatus = pgEnum('employee_status', ['activo', 'inactivo']);
+export const payrollKind = pgEnum('payroll_kind', ['regular', 'decimo']);
+export const payrollStatus = pgEnum('payroll_status', [
+  'borrador',
+  'calculada',
+  'en_revision',
+  'aprobada',
+  'pagada',
+]);
+export const legalTableStatus = pgEnum('legal_table_status', ['draft', 'active']);
+
+// ── Tenancy ────────────────────────────────────────────────────────────────
+export const organizations = pgTable('organizations', {
+  id: id(),
+  name: text('name').notNull(),
+  createdAt: createdAt(),
+});
+
+/** A user's role in an organization. `companyIds` null = every company. */
+export const memberships = pgTable(
+  'memberships',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    /** Better Auth user id. */
+    userId: text('user_id').notNull(),
+    role: membershipRole('role').notNull(),
+    companyIds: uuid('company_ids').array(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('memberships_org_user_uq').on(t.organizationId, t.userId)],
+);
+
+export const companies = pgTable(
+  'companies',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    legalName: text('legal_name').notNull(),
+    ruc: text('ruc').notNull(),
+    dv: text('dv').notNull(),
+    cssEmployerNumber: text('css_employer_number').notNull(),
+    economicActivity: text('economic_activity'),
+    /** Riesgos profesionales rate assigned by the CSS, in percent. */
+    riskRate: numeric('risk_rate', { precision: 5, scale: 2 }).notNull(),
+    payFrequency: payFrequency('pay_frequency').notNull(),
+    bankCode: text('bank_code'),
+    bankAccountEncrypted: text('bank_account_encrypted'),
+    bankAccountLast4: text('bank_account_last4'),
+    hasSeveranceFund: boolean('has_severance_fund').notNull().default(false),
+    logoUrl: text('logo_url'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('companies_org_idx').on(t.organizationId),
+    uniqueIndex('companies_ruc_uq').on(t.organizationId, t.ruc),
+  ],
+);
+
+// ── People ─────────────────────────────────────────────────────────────────
+export const employees = pgTable(
+  'employees',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    firstName: text('first_name').notNull(),
+    lastName: text('last_name').notNull(),
+    idDocumentType: idDocumentType('id_document_type').notNull(),
+    idDocumentEncrypted: text('id_document_encrypted').notNull(),
+    /** HMAC of the normalised document number, for uniqueness without decrypting. */
+    idDocumentHash: text('id_document_hash').notNull(),
+    idDocumentLast4: text('id_document_last4').notNull(),
+    socialSecurityNumber: text('social_security_number'),
+    birthDate: date('birth_date'),
+    sex: text('sex'),
+    nationality: text('nationality'),
+    hireDate: date('hire_date').notNull(),
+    position: text('position').notNull(),
+    department: text('department'),
+    contractType: contractType('contract_type').notNull().default('indefinido'),
+    weeklyHours: integer('weekly_hours').notNull().default(48),
+    salaryType: salaryType('salary_type').notNull().default('mensual'),
+    bankCode: text('bank_code'),
+    bankAccountType: bankAccountType('bank_account_type'),
+    bankAccountEncrypted: text('bank_account_encrypted'),
+    bankAccountLast4: text('bank_account_last4'),
+    isrDependents: integer('isr_dependents').notNull().default(0),
+    status: employeeStatus('status').notNull().default('activo'),
+    /** Set only by an approved settlement (liquidación). */
+    terminationDate: date('termination_date'),
+    /** Transfer between companies of the same tenant = exit + linked re-hire. */
+    transferredFromEmployeeId: uuid('transferred_from_employee_id'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('employees_company_idx').on(t.organizationId, t.companyId),
+    // One active record per person per tenant: a collaborator cannot be in two companies.
+    uniqueIndex('employees_active_person_uq')
+      .on(t.organizationId, t.idDocumentHash)
+      .where(sql`status = 'activo'`),
+  ],
+);
+
+/** Salary and position history with effective dates; calculations use the version in force. */
+export const employeeSalaryHistory = pgTable(
+  'employee_salary_history',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id),
+    monthlySalary: money('monthly_salary').notNull(),
+    position: text('position').notNull(),
+    validFrom: date('valid_from').notNull(),
+    reason: text('reason'),
+    createdBy: text('created_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('salary_history_employee_from_uq').on(t.employeeId, t.validFrom)],
+);
+
+// ── Legal tables (global) ──────────────────────────────────────────────────
+export const legalTableVersions = pgTable(
+  'legal_table_versions',
+  {
+    id: id(),
+    /** css | seguroEducativo | isr | decimo | overtime | … */
+    code: text('code').notNull(),
+    version: text('version').notNull(),
+    validFrom: date('valid_from').notNull(),
+    validTo: date('valid_to'),
+    status: legalTableStatus('status').notNull().default('draft'),
+    source: text('source').notNull(),
+    data: jsonb('data').notNull(),
+    createdBy: text('created_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('legal_table_versions_code_version_uq').on(t.code, t.version)],
+);
+
+// ── Payroll ────────────────────────────────────────────────────────────────
+export const payrollRuns = pgTable(
+  'payroll_runs',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    kind: payrollKind('kind').notNull().default('regular'),
+    frequency: payFrequency('frequency').notNull(),
+    periodStart: date('period_start').notNull(),
+    periodEnd: date('period_end').notNull(),
+    payDate: date('pay_date').notNull(),
+    status: payrollStatus('status').notNull().default('borrador'),
+    /** Legal table versions used, so the run can be recalculated to the cent. */
+    tableVersions: jsonb('table_versions'),
+    calculatedBy: text('calculated_by'),
+    calculatedAt: timestamp('calculated_at', { withTimezone: true }),
+    approvedBy: text('approved_by'),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    paidAt: date('paid_at'),
+    /** Corrections after approval are adjustments in a later run, linked here. */
+    adjustsRunId: uuid('adjusts_run_id'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('payroll_runs_company_idx').on(t.organizationId, t.companyId, t.periodStart)],
+);
+
+export const payrollLines = pgTable(
+  'payroll_lines',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    payrollRunId: uuid('payroll_run_id')
+      .notNull()
+      .references(() => payrollRuns.id),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id),
+    gross: money('gross').notNull(),
+    deductions: money('deductions').notNull(),
+    net: money('net').notNull(),
+    employerCost: money('employer_cost').notNull(),
+    /** Full engine result (PayslipResult): every line with base, rate, formula and table version. */
+    result: jsonb('result').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('payroll_lines_run_employee_uq').on(t.payrollRunId, t.employeeId)],
+);
+
+// ── Audit ──────────────────────────────────────────────────────────────────
+/** Append-only: UPDATE and DELETE are rejected by trigger. */
+export const auditLog = pgTable(
+  'audit_log',
+  {
+    id: bigserial('id', { mode: 'bigint' }).primaryKey(),
+    /** Null for global events (e.g. legal table changes). */
+    organizationId: uuid('organization_id').references(() => organizations.id),
+    actorUserId: text('actor_user_id').notNull(),
+    actorRole: text('actor_role').notNull(),
+    action: text('action').notNull(),
+    entityType: text('entity_type').notNull(),
+    entityId: text('entity_id'),
+    before: jsonb('before'),
+    after: jsonb('after'),
+    /** Required for Soporte access to a tenant. */
+    reason: text('reason'),
+    /** SHA-256 of generated files (ACH, SIPE) on download events. */
+    fileHash: text('file_hash'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('audit_log_org_created_idx').on(t.organizationId, t.createdAt)],
+);
+
+/** Tables that carry organization_id and are protected by RLS. */
+export const TENANT_TABLES = [
+  'memberships',
+  'companies',
+  'employees',
+  'employee_salary_history',
+  'payroll_runs',
+  'payroll_lines',
+] as const;
