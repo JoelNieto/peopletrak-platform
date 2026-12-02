@@ -17,7 +17,6 @@
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true,
     "skipDefaultLibCheck": true,
-    "baseUrl": ".",
     "paths": {
       "@peopletrak/payroll-engine": ["./packages/payroll-engine/src/index.ts"],
       "@peopletrak/db": ["./packages/db/src/index.ts"]
