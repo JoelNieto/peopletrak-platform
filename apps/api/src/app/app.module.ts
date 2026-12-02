@@ -1,11 +1,40 @@
 import { Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
+import { AuthModule } from '../auth/auth.module';
+import { AuditService } from '../common/audit.service';
 import { EnvelopeInterceptor } from '../common/envelope.interceptor';
+import { FIELD_CRYPTO, FieldCrypto } from '../common/field-crypto';
+import { CompaniesController } from '../companies/companies.controller';
+import { CompaniesService } from '../companies/companies.service';
+import { APP_CONFIG, type AppConfig } from '../config';
+import { DbModule } from '../db/db.module';
+import { EmployeesController } from '../employees/employees.controller';
+import { EmployeesService } from '../employees/employees.service';
 import { HealthController } from '../health/health.controller';
+import { MeController } from '../me/me.controller';
 import { PayrollController } from '../payroll/payroll.controller';
+import { ConfigModule } from './config.module';
 
 @Module({
-  controllers: [HealthController, PayrollController],
-  providers: [{ provide: APP_INTERCEPTOR, useClass: EnvelopeInterceptor }],
+  imports: [ConfigModule, DbModule, AuthModule],
+  controllers: [
+    HealthController,
+    MeController,
+    CompaniesController,
+    EmployeesController,
+    PayrollController,
+  ],
+  providers: [
+    { provide: APP_INTERCEPTOR, useClass: EnvelopeInterceptor },
+    {
+      provide: FIELD_CRYPTO,
+      inject: [APP_CONFIG],
+      useFactory: (config: AppConfig) =>
+        new FieldCrypto(config.PEOPLETRAK_DATA_KEY),
+    },
+    AuditService,
+    CompaniesService,
+    EmployeesService,
+  ],
 })
 export class AppModule {}

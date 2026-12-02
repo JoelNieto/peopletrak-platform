@@ -1,0 +1,55 @@
+import { z } from 'zod';
+
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa una fecha válida.');
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .transform((v) => (v ? v : undefined));
+
+export const listEmployeesQuery = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  q: optionalText(80),
+  department: optionalText(80),
+  status: z
+    .enum(['activos', 'inactivos', 'incompletos', 'todos'])
+    .default('activos'),
+});
+export type ListEmployeesQuery = z.infer<typeof listEmployeesQuery>;
+
+export const createEmployeeSchema = z
+  .object({
+    firstName: z.string().trim().min(1, 'Escribe el nombre.').max(80),
+    lastName: z.string().trim().min(1, 'Escribe el apellido.').max(80),
+    idDocumentType: z.enum(['cedula', 'pasaporte']).default('cedula'),
+    idDocument: z.string().trim().min(1, 'Escribe la cédula o el pasaporte.'),
+    socialSecurityNumber: optionalText(20),
+    birthDate: isoDate.optional(),
+    sex: z.enum(['F', 'M']).optional(),
+    nationality: optionalText(60),
+    hireDate: isoDate,
+    position: z.string().trim().min(1, 'Escribe el cargo.').max(80),
+    department: optionalText(80),
+    weeklyHours: z.coerce.number().int().min(1).max(48).default(48),
+    monthlySalary: z
+      .string()
+      .trim()
+      .regex(
+        /^\d{1,7}(\.\d{1,2})?$/,
+        'Escribe el salario mensual, por ejemplo 950.00.',
+      )
+      .refine((v) => Number(v) > 0, 'El salario debe ser mayor que cero.'),
+    bankCode: optionalText(40),
+    bankAccountType: z.enum(['ahorros', 'corriente']).optional(),
+    bankAccount: optionalText(30),
+  })
+  .refine((e) => !e.bankAccount || (e.bankCode && e.bankAccountType), {
+    path: ['bankCode'],
+    message: 'Indica el banco y el tipo de cuenta.',
+  });
+export type CreateEmployeeInput = z.infer<typeof createEmployeeSchema>;

@@ -1,3 +1,4 @@
+import { Public } from '../auth/request-context';
 import {
   BadRequestException,
   Body,
@@ -18,6 +19,7 @@ import {
  * Stateless calculation previews over the engine. Uses the seed legal tables;
  * once persistence lands, tables come from `legal_table_versions`.
  */
+@Public()
 @Controller('payroll/preview')
 export class PayrollController {
   @Post('regular')

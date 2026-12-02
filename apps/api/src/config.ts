@@ -1,0 +1,34 @@
+import { z } from 'zod';
+
+const schema = z.object({
+  DATABASE_URL: z.string().url(),
+  /** Better Auth signing secret, ≥ 32 chars. */
+  BETTER_AUTH_SECRET: z.string().min(32),
+  /** Public origin the API is reached at, e.g. http://localhost:4200 behind the dev proxy. */
+  BETTER_AUTH_URL: z.string().url(),
+  /** Allowed browser origins, comma separated. */
+  WEB_ORIGINS: z.string().default('http://localhost:4200'),
+  /** 32-byte key, base64, for field-level encryption (cédula, bank accounts). */
+  PEOPLETRAK_DATA_KEY: z
+    .string()
+    .refine(
+      (v) => Buffer.from(v, 'base64').length === 32,
+      'must be 32 bytes, base64',
+    ),
+  PORT: z.coerce.number().default(3000),
+});
+
+export type AppConfig = z.infer<typeof schema>;
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  const parsed = schema.safeParse(env);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map(
+      (i) => `  ${i.path.join('.')}: ${i.message}`,
+    );
+    throw new Error(`Invalid configuration:\n${issues.join('\n')}`);
+  }
+  return parsed.data;
+}
+
+export const APP_CONFIG = Symbol('APP_CONFIG');

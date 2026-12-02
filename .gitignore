@@ -52,3 +52,8 @@ vitest.config.*.timestamp*
 .vitest
 
 .angular
+
+# Local environment
+.env
+*.env
+!.env.example

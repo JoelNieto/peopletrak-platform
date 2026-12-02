@@ -5,14 +5,17 @@
 --   SELECT set_config('app.organization_id', '<uuid>', true);
 -- With no tenant set, tenant tables return no rows.
 
+-- Roles are cluster-wide: tolerate another database creating them concurrently.
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'peopletrak_app') THEN
+  BEGIN
     CREATE ROLE peopletrak_app NOLOGIN;
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'peopletrak_support') THEN
+  EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
+  END;
+  BEGIN
     CREATE ROLE peopletrak_support NOLOGIN IN ROLE peopletrak_app;
-  END IF;
+  EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
+  END;
 END
 $$;
 --> statement-breakpoint

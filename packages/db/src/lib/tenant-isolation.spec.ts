@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 /**
  * Integration tests against a real PostgreSQL: tenant isolation through RLS,
  * payroll immutability and the append-only audit log.
@@ -24,6 +25,7 @@ import {
 import { loadLegalTables, seedLegalTables } from './seed-legal-tables';
 
 const url = process.env['TEST_DATABASE_URL'];
+const MIGRATIONS = resolve(import.meta.dirname, '../../migrations');
 const APP_ROLE = 'pt_app_test';
 const APP_PASSWORD = 'pt_app_test';
 
@@ -51,7 +53,7 @@ describe.skipIf(!url)('database (PostgreSQL)', () => {
     await admin.db.execute(sql`drop schema if exists public cascade`);
     await admin.db.execute(sql`drop schema if exists drizzle cascade`);
     await admin.db.execute(sql`create schema public`);
-    await runMigrations(admin.db);
+    await runMigrations(admin.db, MIGRATIONS);
     await admin.db.execute(
       sql.raw(`
       do $$ begin

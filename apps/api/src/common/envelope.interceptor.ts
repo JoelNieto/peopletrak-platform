@@ -25,24 +25,19 @@ export function isPaginated(value: unknown): value is Paginated<unknown> {
 
 /**
  * REST envelope: `{ data }` for a single entity, `{ data: [...], meta }` for
- * paginated lists.
+ * paginated lists. Extra fields next to `items` (facets, counts) go to `meta`.
  */
 @Injectable()
 export class EnvelopeInterceptor implements NestInterceptor {
   intercept(_ctx: ExecutionContext, next: CallHandler): Observable<unknown> {
-    return next.handle().pipe(
-      map((value) =>
-        isPaginated(value)
-          ? {
-              data: value.items,
-              meta: {
-                page: value.page,
-                pageSize: value.pageSize,
-                total: value.total,
-              },
-            }
-          : { data: value },
-      ),
-    );
+    return next
+      .handle()
+      .pipe(
+        map((value) =>
+          isPaginated(value)
+            ? (({ items, ...meta }) => ({ data: items, meta }))(value)
+            : { data: value },
+        ),
+      );
   }
 }

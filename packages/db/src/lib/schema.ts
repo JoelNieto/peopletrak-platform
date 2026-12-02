@@ -25,6 +25,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { authUser } from './auth-schema';
 
 const id = () => uuid('id').primaryKey().defaultRandom();
 const createdAt = () =>
@@ -82,7 +83,9 @@ export const memberships = pgTable(
     id: id(),
     organizationId: organizationId(),
     /** Better Auth user id. */
-    userId: text('user_id').notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => authUser.id, { onDelete: 'cascade' }),
     role: membershipRole('role').notNull(),
     companyIds: uuid('company_ids').array(),
     createdAt: createdAt(),
@@ -110,6 +113,10 @@ export const companies = pgTable(
     bankAccountLast4: text('bank_account_last4'),
     hasSeveranceFund: boolean('has_severance_fund').notNull().default(false),
     logoUrl: text('logo_url'),
+    /** Contact data printed on payslips. */
+    address: text('address'),
+    phone: text('phone'),
+    contactEmail: text('contact_email'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
