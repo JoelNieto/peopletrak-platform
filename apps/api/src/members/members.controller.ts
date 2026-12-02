@@ -97,7 +97,8 @@ export class InvitationsController {
       ctx.user.id,
       body,
     );
-    const { url: _url, ...logged } = invitation; // the link is a secret: never in the audit log
+    // The link is a secret: it never goes to the audit log.
+    const logged = { ...invitation, url: undefined };
     this.audit.record(ctx, {
       action: 'invitation.create',
       entityType: 'invitation',

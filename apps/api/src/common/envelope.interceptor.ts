@@ -1,4 +1,5 @@
 import {
+  StreamableFile,
   type CallHandler,
   type ExecutionContext,
   Injectable,
@@ -30,14 +31,14 @@ export function isPaginated(value: unknown): value is Paginated<unknown> {
 @Injectable()
 export class EnvelopeInterceptor implements NestInterceptor {
   intercept(_ctx: ExecutionContext, next: CallHandler): Observable<unknown> {
-    return next
-      .handle()
-      .pipe(
-        map((value) =>
-          isPaginated(value)
+    return next.handle().pipe(
+      map((value) =>
+        value instanceof StreamableFile
+          ? value // file downloads are not wrapped
+          : isPaginated(value)
             ? (({ items, ...meta }) => ({ data: items, meta }))(value)
             : { data: value },
-        ),
-      );
+      ),
+    );
   }
 }

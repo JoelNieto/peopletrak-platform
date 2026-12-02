@@ -8,6 +8,7 @@ import {
   type Database,
   employees,
   employeeSalaryHistory,
+  type Tx,
   withTenant,
 } from '@peopletrak/db';
 import {
@@ -16,6 +17,7 @@ import {
   count,
   eq,
   ilike,
+  inArray,
   isNotNull,
   isNull,
   or,
@@ -193,106 +195,178 @@ export class EmployeesService {
     });
   }
 
-  async create(
-    m: MembershipContext,
-    companyId: string,
-    input: CreateEmployeeInput,
-  ): Promise<EmployeeListItem> {
+  /** Validates and normalises an employee; field errors use the input's keys. */
+  prepare(input: CreateEmployeeInput): PrepareResult {
+    const fields: Record<string, string> = {};
     const idDocument = normalizeIdDocument(
       input.idDocumentType,
       input.idDocument,
     );
     if (!idDocument) {
-      throw validation(
-        'idDocument',
+      fields['idDocument'] =
         input.idDocumentType === 'cedula'
           ? 'Usa el formato de cédula, por ejemplo 8-123-4567.'
-          : 'El pasaporte tiene de 5 a 20 letras y números.',
-      );
+          : 'El pasaporte tiene de 5 a 20 letras y números.';
     }
     const bankAccount = input.bankAccount
       ? normalizeBankAccount(input.bankAccount)
       : undefined;
-    if (input.bankAccount && !bankAccount) {
-      throw validation('bankAccount', 'La cuenta tiene de 6 a 20 dígitos.');
-    }
+    if (input.bankAccount && !bankAccount)
+      fields['bankAccount'] = 'La cuenta tiene de 6 a 20 dígitos.';
+    if (!idDocument || Object.keys(fields).length > 0)
+      return { ok: false, fields };
+    return {
+      ok: true,
+      employee: {
+        input,
+        idDocument,
+        idDocumentHash: this.crypto.hash(
+          `${input.idDocumentType}:${idDocument}`,
+        ),
+        bankAccount: bankAccount ?? undefined,
+      },
+    };
+  }
 
+  /** Hashes of documents that already belong to an active employee of the tenant. */
+  async activeDocumentHashes(tx: Tx, hashes: string[]): Promise<Set<string>> {
+    if (hashes.length === 0) return new Set();
+    const rows = await tx
+      .select({ hash: employees.idDocumentHash })
+      .from(employees)
+      .where(
+        and(
+          eq(employees.status, 'activo'),
+          inArray(employees.idDocumentHash, hashes),
+        ),
+      );
+    return new Set(rows.map((r) => r.hash));
+  }
+
+  /** Inserts prepared employees and their starting salary in the caller's transaction. */
+  async insertPrepared(
+    tx: Tx,
+    m: MembershipContext,
+    companyId: string,
+    createdBy: string,
+    list: PreparedEmployee[],
+  ): Promise<EmployeeListItem[]> {
+    if (list.length === 0) return [];
+    const rows = await tx
+      .insert(employees)
+      .values(
+        list.map(({ input, idDocument, idDocumentHash, bankAccount }) => ({
+          organizationId: m.organizationId,
+          companyId,
+          firstName: input.firstName,
+          lastName: input.lastName,
+          idDocumentType: input.idDocumentType,
+          idDocumentEncrypted: this.crypto.encrypt(idDocument),
+          idDocumentHash,
+          idDocumentLast4: last4(idDocument),
+          socialSecurityNumber: input.socialSecurityNumber,
+          birthDate: input.birthDate,
+          sex: input.sex,
+          nationality: input.nationality,
+          hireDate: input.hireDate,
+          position: input.position,
+          department: input.department,
+          weeklyHours: input.weeklyHours,
+          bankCode: input.bankCode,
+          bankAccountType: input.bankAccountType,
+          bankAccountEncrypted: bankAccount
+            ? this.crypto.encrypt(bankAccount)
+            : null,
+          bankAccountLast4: bankAccount ? last4(bankAccount) : null,
+        })),
+      )
+      .returning();
+    const byHash = new Map(list.map((p) => [p.idDocumentHash, p]));
+    await tx.insert(employeeSalaryHistory).values(
+      rows.map((row) => {
+        const p = byHash.get(row.idDocumentHash) as PreparedEmployee;
+        return {
+          organizationId: m.organizationId,
+          employeeId: row.id,
+          monthlySalary: p.input.monthlySalary,
+          position: row.position,
+          validFrom: row.hireDate,
+          reason: 'Salario de ingreso',
+          createdBy,
+        };
+      }),
+    );
+    const showSalary = can(m.role, 'salarios.ver');
+    return rows.map((row) => ({
+      id: row.id,
+      firstName: row.firstName,
+      lastName: row.lastName,
+      idDocument: mask(row.idDocumentLast4) ?? '',
+      idDocumentType: row.idDocumentType,
+      position: row.position,
+      department: row.department,
+      hireDate: row.hireDate,
+      status: row.status,
+      monthlySalary: showSalary
+        ? Number(
+            (byHash.get(row.idDocumentHash) as PreparedEmployee).input
+              .monthlySalary,
+          ).toFixed(2)
+        : null,
+      hasBankAccount: row.bankAccountEncrypted !== null,
+    }));
+  }
+
+  async create(
+    m: MembershipContext,
+    createdBy: string,
+    companyId: string,
+    input: CreateEmployeeInput,
+  ): Promise<EmployeeListItem> {
+    const prepared = this.prepare(input);
+    if (!prepared.ok) {
+      throw new BadRequestException({
+        code: 'VALIDATION_FAILED',
+        message: 'Revisa los datos marcados.',
+        fields: prepared.fields,
+      });
+    }
     try {
       return await withTenant(this.db, m.organizationId, async (tx) => {
         await assertCompanyAccess(tx, m, companyId);
-        const [row] = await tx
-          .insert(employees)
-          .values({
-            organizationId: m.organizationId,
-            companyId,
-            firstName: input.firstName,
-            lastName: input.lastName,
-            idDocumentType: input.idDocumentType,
-            idDocumentEncrypted: this.crypto.encrypt(idDocument),
-            idDocumentHash: this.crypto.hash(
-              `${input.idDocumentType}:${idDocument}`,
-            ),
-            idDocumentLast4: last4(idDocument),
-            socialSecurityNumber: input.socialSecurityNumber,
-            birthDate: input.birthDate,
-            sex: input.sex,
-            nationality: input.nationality,
-            hireDate: input.hireDate,
-            position: input.position,
-            department: input.department,
-            weeklyHours: input.weeklyHours,
-            bankCode: input.bankCode,
-            bankAccountType: input.bankAccountType,
-            bankAccountEncrypted: bankAccount
-              ? this.crypto.encrypt(bankAccount)
-              : null,
-            bankAccountLast4: bankAccount ? last4(bankAccount) : null,
-          })
-          .returning();
-        await tx.insert(employeeSalaryHistory).values({
-          organizationId: m.organizationId,
-          employeeId: row.id,
-          monthlySalary: input.monthlySalary,
-          position: input.position,
-          validFrom: input.hireDate,
-          reason: 'Salario de ingreso',
-          createdBy: 'system',
-        });
-        return {
-          id: row.id,
-          firstName: row.firstName,
-          lastName: row.lastName,
-          idDocument: mask(row.idDocumentLast4) ?? '',
-          idDocumentType: row.idDocumentType,
-          position: row.position,
-          department: row.department,
-          hireDate: row.hireDate,
-          status: row.status,
-          monthlySalary: can(m.role, 'salarios.ver')
-            ? Number(input.monthlySalary).toFixed(2)
-            : null,
-          hasBankAccount: Boolean(bankAccount),
-        };
+        const [created] = await this.insertPrepared(
+          tx,
+          m,
+          companyId,
+          createdBy,
+          [prepared.employee],
+        );
+        return created;
       });
     } catch (err) {
-      if (isUniqueViolation(err)) {
-        throw new ConflictException({
-          code: 'EMPLOYEE_EXISTS',
-          message: 'Esta persona ya es colaboradora activa en tu organización.',
-          fields: {
-            idDocument: 'Ya existe un colaborador activo con este documento.',
-          },
-        });
-      }
+      if (isUniqueViolation(err)) throw employeeExists();
       throw err;
     }
   }
 }
 
-function validation(field: string, message: string) {
-  return new BadRequestException({
-    code: 'VALIDATION_FAILED',
-    message: 'Revisa los datos marcados.',
-    fields: { [field]: message },
+export interface PreparedEmployee {
+  input: CreateEmployeeInput;
+  idDocument: string;
+  idDocumentHash: string;
+  bankAccount?: string;
+}
+
+export type PrepareResult =
+  | { ok: true; employee: PreparedEmployee }
+  | { ok: false; fields: Record<string, string> };
+
+export function employeeExists() {
+  return new ConflictException({
+    code: 'EMPLOYEE_EXISTS',
+    message: 'Esta persona ya es colaboradora activa en tu organización.',
+    fields: {
+      idDocument: 'Ya existe un colaborador activo con este documento.',
+    },
   });
 }

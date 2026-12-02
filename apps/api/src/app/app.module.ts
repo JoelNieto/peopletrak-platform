@@ -10,6 +10,8 @@ import { APP_CONFIG, type AppConfig } from '../config';
 import { DbModule } from '../db/db.module';
 import { EmployeesController } from '../employees/employees.controller';
 import { EmployeesService } from '../employees/employees.service';
+import { EmployeeImportController } from '../employees/import/import.controller';
+import { EmployeeImportService } from '../employees/import/import.service';
 import { HealthController } from '../health/health.controller';
 import { MeController } from '../me/me.controller';
 import {
@@ -28,6 +30,7 @@ import { ConfigModule } from './config.module';
     InvitationsController,
     MeController,
     CompaniesController,
+    EmployeeImportController,
     EmployeesController,
     PayrollController,
   ],
@@ -43,6 +46,7 @@ import { ConfigModule } from './config.module';
     CompaniesService,
     EmployeesService,
     MembersService,
+    EmployeeImportService,
   ],
 })
 export class AppModule {}

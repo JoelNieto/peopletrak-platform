@@ -49,7 +49,12 @@ export class EmployeesController {
     @Param('companyId', companyId) id: string,
     @Body(new ZodPipe(createEmployeeSchema)) body: CreateEmployeeInput,
   ) {
-    const employee = await this.employees.create(tenantOf(ctx), id, body);
+    const employee = await this.employees.create(
+      tenantOf(ctx),
+      ctx.user.id,
+      id,
+      body,
+    );
     this.audit.record(ctx, {
       action: 'employee.create',
       entityType: 'employee',

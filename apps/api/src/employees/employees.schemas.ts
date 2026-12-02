@@ -1,3 +1,4 @@
+import { isBankCode } from '@peopletrak/catalogs';
 import { z } from 'zod';
 
 const isoDate = z
@@ -44,7 +45,10 @@ export const createEmployeeSchema = z
         'Escribe el salario mensual, por ejemplo 950.00.',
       )
       .refine((v) => Number(v) > 0, 'El salario debe ser mayor que cero.'),
-    bankCode: optionalText(40),
+    bankCode: optionalText(40).refine(
+      (v) => v === undefined || isBankCode(v),
+      'Elige un banco de la lista.',
+    ),
     bankAccountType: z.enum(['ahorros', 'corriente']).optional(),
     bankAccount: optionalText(30),
   })

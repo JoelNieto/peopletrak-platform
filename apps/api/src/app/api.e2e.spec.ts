@@ -10,10 +10,12 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { prepareTestDatabase } from '@peopletrak/db';
 import { createHmac, randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
+import ExcelJS from 'exceljs';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { ConfigModule } from './config.module';
 import { configureApp } from './bootstrap';
+import { IMPORT_COLUMNS } from '../employees/import/columns';
 import type { AppConfig } from '../config';
 
 const base = process.env['TEST_DATABASE_URL'];
@@ -402,6 +404,186 @@ describe.skipIf(!base)('API (e2e)', () => {
     ).toEqual([]);
   });
 
+  describe('Excel import', () => {
+    const headers = IMPORT_COLUMNS.map((c) => c.label);
+    async function xlsx(
+      rows: Record<string, string | number | Date>[],
+    ): Promise<Buffer> {
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet('Colaboradores');
+      ws.addRow(headers);
+      for (const r of rows)
+        ws.addRow(IMPORT_COLUMNS.map((c) => r[c.field] ?? null));
+      return Buffer.from(await wb.xlsx.writeBuffer());
+    }
+    const person = (overrides: Record<string, string | number | Date>) => ({
+      firstName: 'Ana',
+      lastName: 'Ruiz',
+      idDocument: '8-100-1',
+      hireDate: new Date(Date.UTC(2024, 0, 15)),
+      position: 'Cajera',
+      department: 'Ventas',
+      monthlySalary: 800,
+      bankCode: 'Banistmo',
+      bankAccountType: 'Ahorros',
+      bankAccount: '0100200300',
+      ...overrides,
+    });
+    let file: Buffer;
+
+    it('serves the template as an .xlsx download', async () => {
+      const res = await request(http)
+        .get(`/api/v1/companies/${companyA}/employees/import/template`)
+        .set(adminA)
+        .buffer(true)
+        .parse((r, cb) => {
+          const chunks: Buffer[] = [];
+          r.on('data', (c: Buffer) => chunks.push(c));
+          r.on('end', () => cb(null, Buffer.concat(chunks)));
+        })
+        .expect(200);
+      expect(res.headers['content-type']).toContain('spreadsheetml');
+      expect(res.headers['content-disposition']).toContain(
+        'plantilla-colaboradores',
+      );
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(res.body as ArrayBuffer);
+      expect(wb.worksheets.map((w) => w.name)).toEqual([
+        'Colaboradores',
+        'Instrucciones',
+      ]);
+    });
+
+    it('previews: valid rows, row errors, duplicates and warnings, without saving', async () => {
+      file = await xlsx([
+        person({ firstName: 'Ana', idDocument: '8-100-1' }),
+        person({
+          firstName: 'Beto',
+          idDocument: '8-100-2',
+          bankCode: '',
+          bankAccountType: '',
+          bankAccount: '',
+        }),
+        person({ firstName: 'Kathia', idDocument: '8-1234' }),
+        person({ firstName: 'Luis', idDocument: '8-100-1' }),
+        person({
+          firstName: 'María',
+          lastName: 'González',
+          idDocument: '8-812-1450',
+        }),
+        person({
+          firstName: 'Nora',
+          idDocument: '8-100-3',
+          hireDate: '31/02/2024',
+        }),
+        person({
+          firstName: 'Omar',
+          idDocument: '8-100-4',
+          bankCode: 'Banco Inventado',
+        }),
+        person({
+          firstName: 'Pía',
+          idDocument: '8-100-5',
+          monthlySalary: 'B/. 1,250.50',
+        }),
+      ]);
+      const res = await request(http)
+        .post(`/api/v1/companies/${companyA}/employees/import/preview`)
+        .set(adminA)
+        .attach('file', file, 'colaboradores.xlsx')
+        .expect(201);
+      const data = res.body.data;
+      expect(data).toMatchObject({
+        totalRows: 8,
+        validRows: 3,
+        totalMonthlySalary: '2850.50',
+      });
+      expect(
+        data.errors.map((e: { row: number; field: string }) => [
+          e.row,
+          e.field,
+        ]),
+      ).toEqual([
+        [4, 'Cédula o pasaporte'],
+        [5, 'Cédula o pasaporte'],
+        [6, 'Cédula o pasaporte'],
+        [7, 'Fecha de ingreso'],
+        [8, 'Banco'],
+      ]);
+      expect(data.errors[1].message).toBe('Repite el documento de la fila 2.');
+      expect(data.errors[2].message).toBe(
+        'Ya existe un colaborador activo con este documento.',
+      );
+      expect(data.warnings).toEqual([
+        expect.objectContaining({
+          row: 3,
+          name: 'Beto Ruiz',
+          field: 'Número de cuenta',
+        }),
+      ]);
+
+      const list = await request(http)
+        .get(`/api/v1/companies/${companyA}/employees`)
+        .set(adminA)
+        .expect(200);
+      expect(list.body.meta.total).toBe(3);
+    });
+
+    it('imports the valid rows and skips the rest', async () => {
+      const res = await request(http)
+        .post(`/api/v1/companies/${companyA}/employees/import`)
+        .set(adminA)
+        .attach('file', file, 'colaboradores.xlsx')
+        .expect(201);
+      expect(res.body.data).toMatchObject({ imported: 3, validRows: 3 });
+
+      const list = await request(http)
+        .get(`/api/v1/companies/${companyA}/employees`)
+        .query({ q: 'Pía' })
+        .set(adminA)
+        .expect(200);
+      expect(list.body.data[0]).toMatchObject({
+        idDocument: '•••1005',
+        monthlySalary: '1250.50',
+        hasBankAccount: true,
+      });
+
+      const again = await request(http)
+        .post(`/api/v1/companies/${companyA}/employees/import`)
+        .set(adminA)
+        .attach('file', file, 'colaboradores.xlsx')
+        .expect(201);
+      expect(again.body.data.imported).toBe(0);
+    });
+
+    it('accepts CSV and explains unreadable files', async () => {
+      const csv =
+        'Nombre;Apellido;Cédula;Fecha de ingreso;Cargo;Salario mensual\nRita;Mora;8-100-9;02/01/2025;Chofer;"900,00"\n';
+      const res = await request(http)
+        .post(`/api/v1/companies/${companyA}/employees/import/preview`)
+        .set(adminA)
+        .attach('file', Buffer.from(csv), 'lista.csv')
+        .expect(201);
+      // Decimal comma, as a Spanish-locale Excel writes it: 900,00 is 900.00, not 90,000.
+      expect(res.body.data).toMatchObject({
+        validRows: 1,
+        errors: [],
+        totalMonthlySalary: '900.00',
+      });
+
+      const missing = await request(http)
+        .post(`/api/v1/companies/${companyA}/employees/import/preview`)
+        .set(adminA)
+        .attach('file', Buffer.from('Nombre,Apellido\nA,B\n'), 'x.csv')
+        .expect(400);
+      expect(missing.body.code).toBe('IMPORT_UNREADABLE');
+      await request(http)
+        .post(`/api/v1/companies/${companyA}/employees/import/preview`)
+        .set(adminA)
+        .expect(400);
+    });
+  });
+
   describe('invitations and members', () => {
     let link: string;
     let rrhh: Record<string, string>;
@@ -503,7 +685,7 @@ describe.skipIf(!base)('API (e2e)', () => {
         .get(`/api/v1/companies/${companyA}/employees`)
         .set(rrhh)
         .expect(200);
-      expect(list.body.meta.total).toBe(3);
+      expect(list.body.meta.total).toBeGreaterThanOrEqual(3);
       const forbidden = await request(http)
         .get('/api/v1/members')
         .set(rrhh)
