@@ -1,10 +1,11 @@
 import { Module } from '@nestjs/common';
-import { AppController } from './app.controller';
-import { AppService } from './app.service';
+import { APP_INTERCEPTOR } from '@nestjs/core';
+import { EnvelopeInterceptor } from '../common/envelope.interceptor';
+import { HealthController } from '../health/health.controller';
+import { PayrollController } from '../payroll/payroll.controller';
 
 @Module({
-  imports: [],
-  controllers: [AppController],
-  providers: [AppService],
+  controllers: [HealthController, PayrollController],
+  providers: [{ provide: APP_INTERCEPTOR, useClass: EnvelopeInterceptor }],
 })
 export class AppModule {}
