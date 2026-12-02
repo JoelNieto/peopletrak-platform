@@ -20,7 +20,9 @@ export class Dec {
     if (typeof value === 'bigint') return new Dec(value, 1n);
     if (typeof value === 'number') {
       if (!Number.isInteger(value)) {
-        throw new Error(`Dec.of: pass non-integer numbers as strings (${value})`);
+        throw new Error(
+          `Dec.of: pass non-integer numbers as strings (${value})`,
+        );
       }
       return new Dec(BigInt(value), 1n);
     }
@@ -128,7 +130,10 @@ export class Dec {
     const scale = 10n ** BigInt(digits);
     const scaled = (abs * scale) / this.den;
     const int = scaled / scale;
-    let frac = (scaled % scale).toString().padStart(digits, '0').replace(/0+$/, '');
+    let frac = (scaled % scale)
+      .toString()
+      .padStart(digits, '0')
+      .replace(/0+$/, '');
     if (frac) frac = `.${frac}`;
     return `${neg ? '-' : ''}${int}${frac}`;
   }

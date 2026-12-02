@@ -27,8 +27,10 @@ import {
 } from 'drizzle-orm/pg-core';
 
 const id = () => uuid('id').primaryKey().defaultRandom();
-const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
-const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull().defaultNow();
+const createdAt = () =>
+  timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () =>
+  timestamp('updated_at', { withTimezone: true }).notNull().defaultNow();
 const organizationId = () =>
   uuid('organization_id')
     .notNull()
@@ -37,11 +39,21 @@ const money = (name: string) => numeric(name, { precision: 14, scale: 2 });
 
 // ── Enums ──────────────────────────────────────────────────────────────────
 export const payFrequency = pgEnum('pay_frequency', ['quincenal', 'mensual']);
-export const membershipRole = pgEnum('membership_role', ['admin_org', 'rrhh', 'consulta']);
-export const idDocumentType = pgEnum('id_document_type', ['cedula', 'pasaporte']);
+export const membershipRole = pgEnum('membership_role', [
+  'admin_org',
+  'rrhh',
+  'consulta',
+]);
+export const idDocumentType = pgEnum('id_document_type', [
+  'cedula',
+  'pasaporte',
+]);
 export const contractType = pgEnum('contract_type', ['indefinido']);
 export const salaryType = pgEnum('salary_type', ['mensual', 'por_hora']);
-export const bankAccountType = pgEnum('bank_account_type', ['ahorros', 'corriente']);
+export const bankAccountType = pgEnum('bank_account_type', [
+  'ahorros',
+  'corriente',
+]);
 export const employeeStatus = pgEnum('employee_status', ['activo', 'inactivo']);
 export const payrollKind = pgEnum('payroll_kind', ['regular', 'decimo']);
 export const payrollStatus = pgEnum('payroll_status', [
@@ -51,7 +63,10 @@ export const payrollStatus = pgEnum('payroll_status', [
   'aprobada',
   'pagada',
 ]);
-export const legalTableStatus = pgEnum('legal_table_status', ['draft', 'active']);
+export const legalTableStatus = pgEnum('legal_table_status', [
+  'draft',
+  'active',
+]);
 
 // ── Tenancy ────────────────────────────────────────────────────────────────
 export const organizations = pgTable('organizations', {
@@ -72,7 +87,9 @@ export const memberships = pgTable(
     companyIds: uuid('company_ids').array(),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex('memberships_org_user_uq').on(t.organizationId, t.userId)],
+  (t) => [
+    uniqueIndex('memberships_org_user_uq').on(t.organizationId, t.userId),
+  ],
 );
 
 export const companies = pgTable(
@@ -166,7 +183,12 @@ export const employeeSalaryHistory = pgTable(
     createdBy: text('created_by').notNull(),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex('salary_history_employee_from_uq').on(t.employeeId, t.validFrom)],
+  (t) => [
+    uniqueIndex('salary_history_employee_from_uq').on(
+      t.employeeId,
+      t.validFrom,
+    ),
+  ],
 );
 
 // ── Legal tables (global) ──────────────────────────────────────────────────
@@ -185,7 +207,9 @@ export const legalTableVersions = pgTable(
     createdBy: text('created_by').notNull(),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex('legal_table_versions_code_version_uq').on(t.code, t.version)],
+  (t) => [
+    uniqueIndex('legal_table_versions_code_version_uq').on(t.code, t.version),
+  ],
 );
 
 // ── Payroll ────────────────────────────────────────────────────────────────
@@ -215,7 +239,13 @@ export const payrollRuns = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index('payroll_runs_company_idx').on(t.organizationId, t.companyId, t.periodStart)],
+  (t) => [
+    index('payroll_runs_company_idx').on(
+      t.organizationId,
+      t.companyId,
+      t.periodStart,
+    ),
+  ],
 );
 
 export const payrollLines = pgTable(
@@ -237,7 +267,12 @@ export const payrollLines = pgTable(
     result: jsonb('result').notNull(),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex('payroll_lines_run_employee_uq').on(t.payrollRunId, t.employeeId)],
+  (t) => [
+    uniqueIndex('payroll_lines_run_employee_uq').on(
+      t.payrollRunId,
+      t.employeeId,
+    ),
+  ],
 );
 
 // ── Audit ──────────────────────────────────────────────────────────────────

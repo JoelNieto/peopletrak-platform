@@ -1,1 +1,42 @@
-/* You can add global styles to this file, and also import other style files */
+/* Peopletrak design system: tokens (generated) + pt-* component classes. */
+@import './styles/tokens.css';
+@import './styles/components.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+a {
+  color: var(--primary);
+}
+a:hover {
+  color: var(--primary-hover);
+}
+
+.pt-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.pt-page-title {
+  margin: 0;
+  font: 700 32px/40px var(--font-display);
+  letter-spacing: -0.01em;
+  color: var(--secondary);
+}
+.pt-page-subtitle {
+  margin: 4px 0 0;
+  color: var(--ink-muted);
+  font-size: 14px;
+}

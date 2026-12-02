@@ -1,0 +1,131 @@
+:host {
+  display: block;
+  min-height: 100vh;
+  background: var(--surface);
+}
+
+.shell {
+  display: flex;
+  min-height: 100vh;
+}
+
+.pt-sidenav {
+  flex: none;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+}
+
+.company-switcher {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0 4px var(--space-3);
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+  font: 500 13px/18px var(--font-sans);
+  text-align: left;
+}
+.company-switcher-label {
+  display: block;
+  color: var(--petrol-100);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-10) 0;
+}
+.spacer {
+  flex: 1;
+}
+.menu-btn,
+.topbar-brand {
+  display: none;
+}
+.topbar-brand {
+  align-items: center;
+  gap: var(--space-2);
+  font: 700 18px/1 var(--font-display);
+  letter-spacing: -0.02em;
+  color: var(--secondary);
+}
+
+main {
+  flex: 1;
+  padding: var(--space-6) var(--space-10) var(--space-12);
+  outline: none;
+}
+
+.pt-skip-link {
+  position: absolute;
+  left: var(--space-4);
+  top: -100px;
+  z-index: 100;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--primary);
+  box-shadow: var(--shadow-md);
+}
+.pt-skip-link:focus {
+  top: var(--space-4);
+}
+
+.nav-backdrop {
+  display: none;
+}
+
+@media (max-width: 960px) {
+  .nav-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    border: 0;
+    background: rgba(10, 33, 41, 0.48);
+  }
+  .pt-sidenav {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 50;
+    transform: translateX(-100%);
+    transition: transform 300ms ease-in;
+    box-shadow: var(--shadow-lg);
+  }
+  .pt-sidenav.open {
+    transform: none;
+    transition-timing-function: ease-out;
+  }
+  .menu-btn,
+  .topbar-brand {
+    display: inline-flex;
+  }
+  .topbar {
+    padding: var(--space-4) var(--space-4) 0;
+  }
+  main {
+    padding: var(--space-4) var(--space-4) var(--space-10);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pt-sidenav {
+    transition: none;
+  }
+}

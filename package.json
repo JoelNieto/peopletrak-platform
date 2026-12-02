@@ -2,11 +2,21 @@
   "name": "@peopletrak/source",
   "version": "0.0.0",
   "license": "MIT",
-  "scripts": {},
+  "scripts": {
+    "start": "nx run-many -t serve -p web api",
+    "build": "nx run-many -t build",
+    "test": "nx run-many -t test",
+    "lint": "nx run-many -t lint",
+    "tokens": "node tools/build-tokens.mjs",
+    "tokens:check": "node tools/build-tokens.mjs --check",
+    "db:generate": "drizzle-kit generate --config packages/db/drizzle.config.ts",
+    "db:migrate": "drizzle-kit migrate --config packages/db/drizzle.config.ts"
+  },
   "private": true,
   "devDependencies": {
     "@analogjs/vite-plugin-angular": "~2.7.3",
     "@analogjs/vitest-angular": "~2.7.3",
+    "@angular-devkit/architect": "~0.2202.8",
     "@angular-devkit/core": "~22.2.0",
     "@angular-devkit/schematics": "~22.2.0",
     "@angular/build": "~22.2.0",
@@ -66,5 +76,8 @@
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.0",
     "rxjs": "~7.8.0"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

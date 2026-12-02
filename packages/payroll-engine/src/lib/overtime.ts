@@ -28,14 +28,20 @@ export function hourlyRate(monthlySalary: Amount, weeklyHours: number): Dec {
  * {@link ExtraEarning} ready to feed a regular payslip.
  * Surcharges pending validation with the labour advisor.
  */
-export function overtimeEarning(input: OvertimeInput, tables: LegalTables): ExtraEarning & {
+export function overtimeEarning(
+  input: OvertimeInput,
+  tables: LegalTables,
+): ExtraEarning & {
   formula: string;
   tableVersion: string;
 } {
   const table = selectVersion('overtime', tables.overtime, input.date);
   const surcharge = table.data.surcharges[input.kind];
   const rate = hourlyRate(input.monthlySalary, input.weeklyHours);
-  const amount = rate.mul(Dec.ONE.add(Dec.pct(surcharge))).mul(input.hours).round2();
+  const amount = rate
+    .mul(Dec.ONE.add(Dec.pct(surcharge)))
+    .mul(input.hours)
+    .round2();
   return {
     code: `HE_${input.kind.toUpperCase()}`,
     label: `Horas extra ${input.kind.replace('_', ' ')}`,

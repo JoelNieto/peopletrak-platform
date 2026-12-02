@@ -5,3 +5,10 @@
 /.nx/workspace-data
 .nx/self-healing
 .angular
+
+# Generated
+apps/web/src/styles/tokens.css
+packages/db/migrations/meta
+docs/design
+pnpm-lock.yaml
+docs/prd-mvp.md

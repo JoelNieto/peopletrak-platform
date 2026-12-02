@@ -113,7 +113,9 @@ export function selectVersion<T>(
       (v.validTo === null || date <= v.validTo),
   );
   if (matches.length === 0) {
-    throw new LegalTableError(`No active ${code} table version valid on ${date}`);
+    throw new LegalTableError(
+      `No active ${code} table version valid on ${date}`,
+    );
   }
   if (matches.length > 1) {
     throw new LegalTableError(

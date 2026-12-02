@@ -1,7 +1,11 @@
 import { Dec } from './decimal';
 import { fmtAmount } from './format';
 import { annualIsr } from './isr';
-import { LegalTableError, selectVersion, type TableVersion } from './legal-tables';
+import {
+  LegalTableError,
+  selectVersion,
+  type TableVersion,
+} from './legal-tables';
 import { PANAMA_TABLES } from './panama-tables';
 
 describe('Dec', () => {
@@ -51,7 +55,12 @@ describe('annualIsr', () => {
 });
 
 describe('selectVersion', () => {
-  const v = (version: string, validFrom: string, validTo: string | null, status: 'draft' | 'active' = 'active'): TableVersion<number> => ({
+  const v = (
+    version: string,
+    validFrom: string,
+    validTo: string | null,
+    status: 'draft' | 'active' = 'active',
+  ): TableVersion<number> => ({
     version,
     validFrom,
     validTo,
@@ -61,15 +70,25 @@ describe('selectVersion', () => {
   });
 
   it('picks by period date, ignoring drafts', () => {
-    const versions = [v('A', '2025-04-01', '2027-02-28'), v('B', '2027-03-01', null), v('C', '2027-03-01', null, 'draft')];
+    const versions = [
+      v('A', '2025-04-01', '2027-02-28'),
+      v('B', '2027-03-01', null),
+      v('C', '2027-03-01', null, 'draft'),
+    ];
     expect(selectVersion('css', versions, '2027-02-28').version).toBe('A');
     expect(selectVersion('css', versions, '2027-03-01').version).toBe('B');
   });
 
   it('fails loudly on gaps and overlaps', () => {
-    expect(() => selectVersion('css', [v('A', '2026-01-01', null)], '2025-12-31')).toThrow(LegalTableError);
-    expect(() => selectVersion('css', [v('A', '2026-01-01', null), v('B', '2026-06-01', null)], '2026-07-01')).toThrow(
-      /Overlapping/,
-    );
+    expect(() =>
+      selectVersion('css', [v('A', '2026-01-01', null)], '2025-12-31'),
+    ).toThrow(LegalTableError);
+    expect(() =>
+      selectVersion(
+        'css',
+        [v('A', '2026-01-01', null), v('B', '2026-06-01', null)],
+        '2026-07-01',
+      ),
+    ).toThrow(/Overlapping/);
   });
 });

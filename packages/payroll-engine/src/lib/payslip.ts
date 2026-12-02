@@ -1,6 +1,10 @@
 import { Dec } from './decimal';
 import { fmtAmount, fmtPct } from './format';
-import { marginalWithholding, projectAnnualIncome, proportionalWithholding } from './isr';
+import {
+  marginalWithholding,
+  projectAnnualIncome,
+  proportionalWithholding,
+} from './isr';
 import {
   type Amount,
   type IsoDate,
@@ -78,7 +82,8 @@ export function calculateRegularPayslip(
         : `${fmtAmount(monthly)} mensual`;
   lines.push({
     code: 'SALARIO',
-    label: input.frequency === 'quincenal' ? 'Salario quincenal' : 'Salario mensual',
+    label:
+      input.frequency === 'quincenal' ? 'Salario quincenal' : 'Salario mensual',
     kind: 'earning',
     amount: salary.toFixed2(),
     base: monthly.toFixed2(),
@@ -101,7 +106,9 @@ export function calculateRegularPayslip(
     if (e.subjectToSe ?? true) seBase = seBase.add(amount);
     if (e.subjectToIsr ?? true) isrExtra = isrExtra.add(amount);
   }
-  const gross = Dec.sum(lines.filter((l) => l.kind === 'earning').map((l) => l.amount));
+  const gross = Dec.sum(
+    lines.filter((l) => l.kind === 'earning').map((l) => l.amount),
+  );
 
   // ── Legal deductions ────────────────────────────────────────────────────
   const cssEmployee = cssBase.mul(Dec.pct(css.data.employee)).round2();
@@ -141,7 +148,9 @@ export function calculateRegularPayslip(
     formula:
       `Proyección anual ${fmtAmount(projection)} (${fmtAmount(monthly)} × ${isr.data.projectionMonths})` +
       ` · retención proporcional ${fmtAmount(salary)} / ${fmtAmount(projection)}` +
-      (isrExtra.gt(0) ? ` + marginal sobre ${fmtAmount(isrExtra)} adicionales` : ''),
+      (isrExtra.gt(0)
+        ? ` + marginal sobre ${fmtAmount(isrExtra)} adicionales`
+        : ''),
     tableVersion: isr.version,
   });
 
@@ -193,10 +202,16 @@ export function calculateRegularPayslip(
   const result = summarize(lines);
   const alerts: PayAlert[] = [];
   if (gross.isZero()) {
-    alerts.push({ code: 'ZERO_GROSS', message: 'El colaborador no tiene ingresos en este período.' });
+    alerts.push({
+      code: 'ZERO_GROSS',
+      message: 'El colaborador no tiene ingresos en este período.',
+    });
   }
   if (Dec.of(result.net).isNegative()) {
-    alerts.push({ code: 'NET_NEGATIVE', message: 'El neto a pagar es negativo. Revisa los descuentos.' });
+    alerts.push({
+      code: 'NET_NEGATIVE',
+      message: 'El neto a pagar es negativo. Revisa los descuentos.',
+    });
   }
   if (input.minimumMonthlyWage && monthly.lt(input.minimumMonthlyWage)) {
     alerts.push({
@@ -211,7 +226,11 @@ export function calculateRegularPayslip(
     period: input.period,
     lines,
     totals: result,
-    tableVersions: { css: css.version, seguroEducativo: se.version, isr: isr.version },
+    tableVersions: {
+      css: css.version,
+      seguroEducativo: se.version,
+      isr: isr.version,
+    },
     alerts,
   };
 }

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Peopletrak — Planilla y banco</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/536e572c539b49a76cf8b4cc36c237db">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#1B6F5F}a:hover{color:#155749}
+</style>
+</helmet>
+<div style="display:flex;flex-wrap:wrap;min-height:1400px;background:#F5F8F8;font-family:'IBM Plex Sans',system-ui,sans-serif;color:#11333F">
+<aside style="flex:1 1 360px;max-width:100%;box-sizing:border-box;background:#11333F;color:#FFFFFF;padding:40px;display:flex;flex-direction:column;gap:32px">
+<div style="display:flex;align-items:center;gap:10px;font:700 20px/1 var(--font-display);letter-spacing:-0.02em"><img src="/_blob/09d03a78f7695278fd2e43ae602b2a4c" alt="" style="width:32px;height:32px">Peopletrak</div>
+<div><h2 style="margin:0;font:600 24px/32px var(--font-display)">Configura tu empresa</h2><p style="margin:8px 0 0;font-size:14px;line-height:22px;color:var(--petrol-100)">En unos 10 minutos tendrás todo listo para calcular tu primera planilla.</p></div>
+<ol style="list-style:none;margin:0;padding:0" aria-label="Pasos de configuración"><li style="display:flex;align-items:center;gap:12px;padding:10px 0"><span style="width:28px;height:28px;flex:none;border-radius:50%;background:var(--primary);color:var(--on-primary);display:flex;align-items:center;justify-content:center"><svg class="pt-icon" viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px"><path d="M5 12l5 5L20 7"/></svg></span><span style="font:600 14px/20px var(--font-sans);color:#FFFFFF">Tu cuenta</span></li><li style="display:flex;align-items:center;gap:12px;padding:10px 0"><span style="width:28px;height:28px;flex:none;border-radius:50%;background:var(--primary);color:var(--on-primary);display:flex;align-items:center;justify-content:center"><svg class="pt-icon" viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px"><path d="M5 12l5 5L20 7"/></svg></span><span style="font:600 14px/20px var(--font-sans);color:#FFFFFF">Datos de la empresa</span></li><li style="display:flex;align-items:center;gap:12px;padding:10px 0" aria-current="step"><span style="width:28px;height:28px;flex:none;box-sizing:border-box;border-radius:50%;border:2px solid var(--primary);background:var(--primary-soft);color:var(--on-primary-soft);display:flex;align-items:center;justify-content:center;font:600 13px/1 var(--font-sans)">3</span><span style="font:600 14px/20px var(--font-sans);color:#FFFFFF">Planilla y banco</span></li><li style="display:flex;align-items:center;gap:12px;padding:10px 0"><span style="width:28px;height:28px;flex:none;box-sizing:border-box;border-radius:50%;border:1.5px solid var(--input-border);color:var(--ink-muted);display:flex;align-items:center;justify-content:center;font:600 13px/1 var(--font-sans)">4</span><span style="font:600 14px/20px var(--font-sans);color:var(--petrol-100)">Colaboradores</span></li></ol>
+</aside>
+<main style="flex:999 1 560px;min-width:0;box-sizing:border-box;padding:48px 56px;display:flex;justify-content:center">
+<form style="width:100%;max-width:760px;display:flex;flex-direction:column;gap:24px">
+<div><span style="font:600 11px/16px var(--font-sans);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-muted)">Paso 3 de 4</span><h1 style="font:700 32px/40px var(--font-display);letter-spacing:-0.01em;color:var(--secondary);margin:0;margin-top:6px">Planilla y banco</h1><p style="margin:4px 0 0;color:var(--ink-muted);font-size:14px">Define cuándo pagas y desde qué cuenta. Puedes cambiarlo después en Configuración.</p></div>
+<section class="pt-card" style="display:flex;flex-direction:column;gap:16px">
+<h2 class="pt-card-title">Frecuencia de pago</h2>
+<fieldset class="pt-fieldset"><legend style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Frecuencia de pago</legend><div style="display:flex;gap:16px;flex-wrap:wrap">
+<label class="pt-choice" style="flex:1 1 240px;padding:16px;border:1.5px solid var(--primary);border-radius:var(--radius-md);background:var(--primary-soft)"><input type="radio" name="freq" value="q" checked><span><span style="font-weight:600">Quincenal</span><span class="pt-badge pt-badge-success" style="margin-left:8px">Más usada</span><span class="pt-choice-sub">Pagos el 15 y el último día de cada mes</span></span></label>
+<label class="pt-choice" style="flex:1 1 240px;padding:16px;border:1.5px solid var(--line);border-radius:var(--radius-md);background:var(--surface-raised)"><input type="radio" name="freq" value="m"><span><span style="font-weight:600">Mensual</span><span class="pt-choice-sub">Un pago el último día de cada mes</span></span></label>
+</div></fieldset>
+<div style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:16px">
+<div class="pt-field" style="min-width:0;grid-column:span 1"><label class="pt-label" for="fds">Si el pago cae en fin de semana o feriado</label><span class="pt-select-wrap"><select id="fds" class="pt-select"><option>Pagar el día hábil anterior</option><option>Pagar el día hábil siguiente</option></select><svg class="pt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></div>
+<div class="pt-field" style="min-width:0;grid-column:span 1"><label class="pt-label" for="first">Primera planilla en Peopletrak</label><span class="pt-select-wrap"><select id="first" class="pt-select"><option>1ª quincena de enero 2027</option><option>2ª quincena de diciembre 2026</option></select><svg class="pt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span><span class="pt-hint">Las anteriores se registran como historial al importar</span></div>
+</div>
+</section>
+<section class="pt-card" style="display:flex;flex-direction:column;gap:16px">
+<h2 class="pt-card-title">Cuenta de origen para el ACH</h2>
+<div style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:16px">
+<div class="pt-field" style="min-width:0;grid-column:span 1"><label class="pt-label" for="bank">Banco</label><span class="pt-select-wrap"><select id="bank" class="pt-select"><option>Banco General</option><option>Banistmo</option><option>BAC Credomatic</option><option>Banco Nacional de Panamá</option><option>Caja de Ahorros</option></select><svg class="pt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></div>
+<div class="pt-field" style="min-width:0;grid-column:span 1"><label class="pt-label" for="acct">Tipo de cuenta</label><span class="pt-select-wrap"><select id="acct" class="pt-select"><option>Corriente</option><option>Ahorros</option></select><svg class="pt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></div>
+<div class="pt-field" style="min-width:0;grid-column:span 1"><label class="pt-label" for="num">Número de cuenta</label><input id="num" class="pt-input pt-input-num" type="text" value="03-72-01-123456-7" style="text-align:left"></div>
+<div class="pt-field" style="min-width:0;grid-column:span 1"><label class="pt-label" for="ref">Referencia en el archivo</label><input id="ref" class="pt-input" type="text" value="PLANILLA LAS BRISAS"><span class="pt-hint">Aparece en el estado de cuenta de cada colaborador</span></div>
+</div>
+<div class="pt-alert" role="status" style="max-width:none"><svg class="pt-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><div><p class="pt-alert-title">Formato ACH de Banco General</p><p class="pt-alert-text">Generaremos el archivo con el formato que acepta la banca en línea de Banco General. Cuentas en otros bancos se incluyen como transferencias ACH.</p></div></div>
+</section>
+<section class="pt-card" style="display:flex;flex-direction:column;gap:16px">
+<h2 class="pt-card-title">Fondo de cesantía</h2>
+<fieldset class="pt-fieldset"><legend>¿La empresa cotiza a un fondo de cesantía?</legend>
+<label class="pt-choice"><input type="radio" name="fc" checked><span>Sí<span class="pt-choice-sub">La prima de antigüedad y la indemnización se solicitan al administrador del fondo al liquidar</span></span></label>
+<label class="pt-choice"><input type="radio" name="fc"><span>No<span class="pt-choice-sub">Se pagan directamente al colaborador al liquidar</span></span></label>
+</fieldset>
+<div style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:16px"><div class="pt-field" style="min-width:0;grid-column:span 1"><label class="pt-label" for="adm">Administrador del fondo</label><span class="pt-select-wrap"><select id="adm" class="pt-select"><option>Progreso</option><option>Profuturo</option><option>Otro</option></select><svg class="pt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></div></div>
+</section>
+<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><button type="button" class="pt-btn pt-btn-ghost"><svg class="pt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Atrás</button><div style="display:flex;gap:12px;flex-wrap:wrap"><button type="button" class="pt-btn pt-btn-secondary">Guardar y salir</button><button type="submit" class="pt-btn pt-btn-primary">Continuar<svg class="pt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div></div>
+</form>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1400}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

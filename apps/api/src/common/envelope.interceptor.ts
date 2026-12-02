@@ -1,4 +1,9 @@
-import { type CallHandler, type ExecutionContext, Injectable, type NestInterceptor } from '@nestjs/common';
+import {
+  type CallHandler,
+  type ExecutionContext,
+  Injectable,
+  type NestInterceptor,
+} from '@nestjs/common';
 import { map, type Observable } from 'rxjs';
 
 /** Paginated list payload: return this from a handler to get `meta` in the envelope. */
@@ -30,7 +35,11 @@ export class EnvelopeInterceptor implements NestInterceptor {
         isPaginated(value)
           ? {
               data: value.items,
-              meta: { page: value.page, pageSize: value.pageSize, total: value.total },
+              meta: {
+                page: value.page,
+                pageSize: value.pageSize,
+                total: value.total,
+              },
             }
           : { data: value },
       ),

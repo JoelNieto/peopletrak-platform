@@ -1,109 +1,79 @@
-# New Nx Repository
+# Peopletrak
 
-<a alt="Nx logo" href="https://nx.dev" target="_blank" rel="noreferrer"><img src="https://raw.githubusercontent.com/nrwl/nx/master/images/nx-logo.png" width="45"></a>
+Planilla y RR. HH. para pequeñas empresas panameñas (5–50 colaboradores):
+CSS, Seguro Educativo, ISR, décimo tercer mes, vacaciones y liquidaciones,
+con comprobantes, archivo ACH y reporte SIPE.
 
-✨ Your new, shiny [Nx workspace](https://nx.dev) is ready ✨.
+- Producto: [PRD del MVP](docs/prd-mvp.md)
+- Diseño: [sistema de diseño](docs/design/design-system.md), [tokens](docs/design/tokens.json) y [pantallas clave](docs/design/key-pages/)
+- Pendientes de validar: [preguntas abiertas de implementación](docs/open-questions.md)
 
-[Learn more about this workspace setup and its capabilities](https://nx.dev/docs/technologies/typescript/introduction?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) or run `npx nx graph` to visually explore what was created. Now, let's get you up to speed!
+## Estructura
 
-🚀 If you haven't connected to Nx Cloud yet, [complete your setup here](https://cloud.nx.app/get-started). Get faster builds with remote caching, distributed task execution, and self-healing CI. [See how your workspace can benefit](#nx-cloud).
+Monorepo Nx con pnpm.
 
-## Generate a library
+| Proyecto         | Ruta                      | Qué es                                                                                                                                                                                                     |
+| ---------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `web`            | `apps/web`                | Angular 22 (standalone, zoneless). Shell con SideNav y las secciones del MVP, sobre el sistema de diseño Peopletrak (`pt-*`).                                                                              |
+| `api`            | `apps/api`                | NestJS 12. REST bajo `/api/v1` con envelope `{ data, meta? }`. Por ahora: `health` y vistas previas de cálculo (`POST /payroll/preview/regular`, `/payroll/preview/decimo`).                               |
+| `payroll-engine` | `packages/payroll-engine` | Motor de cálculo puro, sin dependencias: aritmética decimal exacta (bigint), tablas legales versionadas, planilla regular, décimo y horas extra. Cada línea guarda base, tasa, fórmula y versión de tabla. |
+| `db`             | `packages/db`             | Esquema Drizzle para PostgreSQL, migraciones, Row-Level Security por `organization_id`, planillas inmutables al aprobarse y bitácora de auditoría de solo inserción.                                       |
 
-```sh
-npx nx g @nx/js:lib packages/pkg1 --publishable --importPath=@my-org/pkg1
+## Desarrollo
+
+Requisitos: Node 22+, pnpm 10, PostgreSQL 16.
+
+```bash
+pnpm install
 ```
 
-## Run tasks
-
-To build the library use:
-
-```sh
-npx nx run pkg1:build
+```bash
+pnpm start
 ```
 
-To run any task with Nx use:
+Levanta `web` en http://localhost:4200 y `api` en http://localhost:3000 (el dev server redirige `/api`).
 
-```sh
-npx nx run <project-name>:<target>
+```bash
+pnpm test
 ```
 
-These targets are either [inferred automatically](https://nx.dev/docs/concepts/inferred-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) or defined in the `project.json` or `package.json` files.
-
-[More about running tasks in the docs &raquo;](https://nx.dev/docs/features/run-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-## Versioning and releasing
-
-To version and release the library use
-
-```
-npx nx release
+```bash
+pnpm lint
 ```
 
-Pass `--dry-run` to see what would happen without actually releasing the library.
-
-[Learn more about Nx release &raquo;](https://nx.dev/docs/features/manage-releases?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-## Keep TypeScript project references up to date
-
-Nx automatically updates TypeScript [project references](https://www.typescriptlang.org/docs/handbook/project-references.html) in `tsconfig.json` files to ensure they remain accurate based on your project dependencies (`import` or `require` statements). This sync is automatically done when running tasks such as `build` or `typecheck`, which require updated references to function correctly.
-
-To manually trigger the process to sync the project graph dependencies information to the TypeScript project references, run the following command:
-
-```sh
-npx nx sync
+```bash
+pnpm build
 ```
 
-You can enforce that the TypeScript project references are always in the correct state when running in CI by adding a step to your CI job configuration that runs the following command:
+### Base de datos
 
-```sh
-npx nx sync:check
+Las migraciones crean los roles `peopletrak_app` (sin `BYPASSRLS`) y
+`peopletrak_support`. La API debe conectarse con un usuario miembro de
+`peopletrak_app` y abrir cada transacción con `withTenant(db, organizationId, …)`.
+
+```bash
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/peopletrak pnpm db:migrate
 ```
 
-[Learn more about nx sync](https://nx.dev/reference/nx-commands#sync)
+Las pruebas de aislamiento entre tenants corren contra una base desechable
+(la prueba borra y recrea su esquema):
 
-## Nx Cloud
-
-Nx Cloud ensures a [fast and scalable CI](https://nx.dev/nx-cloud?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) pipeline. It includes features such as:
-
-- [Remote caching](https://nx.dev/docs/features/ci-features/remote-cache?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Task distribution across multiple machines](https://nx.dev/docs/features/ci-features/distribute-task-execution?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Automated e2e test splitting](https://nx.dev/docs/features/ci-features/split-e2e-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Task flakiness detection and rerunning](https://nx.dev/docs/features/ci-features/flaky-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-### Set up CI (non-Github Actions CI)
-
-**Note:** This is only required if your CI provider is not GitHub Actions.
-
-Use the following command to configure a CI workflow for your workspace:
-
-```sh
-npx nx g ci-workflow
+```bash
+TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/peopletrak_test pnpm nx test db
 ```
 
-[Learn more about Nx on CI](https://nx.dev/docs/features/ci-features?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+### Sistema de diseño
 
-## Install Nx Console
+`apps/web/src/styles/tokens.css` se genera desde `docs/design/tokens.json`;
+los componentes `pt-*` están en `apps/web/src/styles/components.css`.
 
-Nx Console is an editor extension that enriches your developer experience. It lets you run tasks, generate code, and improves code autocompletion in your IDE. It is available for VSCode and IntelliJ.
+```bash
+pnpm tokens
+```
 
-[Install Nx Console &raquo;](https://nx.dev/docs/getting-started/editor-setup?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+## Principios que el código respeta
 
-## 🔗 Learn More
-
-- [Nx Documentation](https://nx.dev/docs)
-- [Crafting Your Workspace Tutorial](https://nx.dev/docs/getting-started/tutorials/crafting-your-workspace)
-- [Module Boundaries](https://nx.dev/docs/features/enforce-module-boundaries)
-- [Releasing Packages](https://nx.dev/docs/features/manage-releases)
-- [Nx Plugins](https://nx.dev/docs/concepts/nx-plugins)
-- [Nx Cloud](https://nx.dev/nx-cloud)
-
-## 💬 Community
-
-Join the Nx community:
-
-- [Discord](https://go.nx.dev/community)
-- [X (Twitter)](https://twitter.com/nxdevtools)
-- [LinkedIn](https://www.linkedin.com/company/nrwl)
-- [YouTube](https://www.youtube.com/@nxdevtools)
-- [Blog](https://nx.dev/blog)
+- **Cada línea, en orden.** El motor devuelve cada concepto con base, tasa, fórmula legible y versión de la tabla legal.
+- **La ley vive en datos.** Tasas, tramos y fechas están en `legal_table_versions` con `valid_from` / `valid_to`; el motor elige la versión por la fecha del período.
+- **Exactitud al centavo.** Sin punto flotante; un único redondeo por concepto. La suite legal (`legal-cases.spec.ts`) corre en cada cambio del motor o de las tablas.
+- **Nada se borra.** Una planilla aprobada o pagada es inmutable a nivel de base de datos; las correcciones van como ajuste en la siguiente.

@@ -109,13 +109,9 @@
         "audit_log_organization_id_organizations_id_fk": {
           "name": "audit_log_organization_id_organizations_id_fk",
           "tableFrom": "audit_log",
-          "columnsFrom": [
-            "organization_id"
-          ],
+          "columnsFrom": ["organization_id"],
           "tableTo": "organizations",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -274,13 +270,9 @@
         "companies_organization_id_organizations_id_fk": {
           "name": "companies_organization_id_organizations_id_fk",
           "tableFrom": "companies",
-          "columnsFrom": [
-            "organization_id"
-          ],
+          "columnsFrom": ["organization_id"],
           "tableTo": "organizations",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -379,26 +371,18 @@
         "employee_salary_history_organization_id_organizations_id_fk": {
           "name": "employee_salary_history_organization_id_organizations_id_fk",
           "tableFrom": "employee_salary_history",
-          "columnsFrom": [
-            "organization_id"
-          ],
+          "columnsFrom": ["organization_id"],
           "tableTo": "organizations",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "employee_salary_history_employee_id_employees_id_fk": {
           "name": "employee_salary_history_employee_id_employees_id_fk",
           "tableFrom": "employee_salary_history",
-          "columnsFrom": [
-            "employee_id"
-          ],
+          "columnsFrom": ["employee_id"],
           "tableTo": "employees",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -650,26 +634,18 @@
         "employees_organization_id_organizations_id_fk": {
           "name": "employees_organization_id_organizations_id_fk",
           "tableFrom": "employees",
-          "columnsFrom": [
-            "organization_id"
-          ],
+          "columnsFrom": ["organization_id"],
           "tableTo": "organizations",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "employees_company_id_companies_id_fk": {
           "name": "employees_company_id_companies_id_fk",
           "tableFrom": "employees",
-          "columnsFrom": [
-            "company_id"
-          ],
+          "columnsFrom": ["company_id"],
           "tableTo": "companies",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -850,13 +826,9 @@
         "memberships_organization_id_organizations_id_fk": {
           "name": "memberships_organization_id_organizations_id_fk",
           "tableFrom": "memberships",
-          "columnsFrom": [
-            "organization_id"
-          ],
+          "columnsFrom": ["organization_id"],
           "tableTo": "organizations",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -994,39 +966,27 @@
         "payroll_lines_organization_id_organizations_id_fk": {
           "name": "payroll_lines_organization_id_organizations_id_fk",
           "tableFrom": "payroll_lines",
-          "columnsFrom": [
-            "organization_id"
-          ],
+          "columnsFrom": ["organization_id"],
           "tableTo": "organizations",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "payroll_lines_payroll_run_id_payroll_runs_id_fk": {
           "name": "payroll_lines_payroll_run_id_payroll_runs_id_fk",
           "tableFrom": "payroll_lines",
-          "columnsFrom": [
-            "payroll_run_id"
-          ],
+          "columnsFrom": ["payroll_run_id"],
           "tableTo": "payroll_runs",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "payroll_lines_employee_id_employees_id_fk": {
           "name": "payroll_lines_employee_id_employees_id_fk",
           "tableFrom": "payroll_lines",
-          "columnsFrom": [
-            "employee_id"
-          ],
+          "columnsFrom": ["employee_id"],
           "tableTo": "employees",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -1191,26 +1151,18 @@
         "payroll_runs_organization_id_organizations_id_fk": {
           "name": "payroll_runs_organization_id_organizations_id_fk",
           "tableFrom": "payroll_runs",
-          "columnsFrom": [
-            "organization_id"
-          ],
+          "columnsFrom": ["organization_id"],
           "tableTo": "organizations",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "payroll_runs_company_id_companies_id_fk": {
           "name": "payroll_runs_company_id_companies_id_fk",
           "tableFrom": "payroll_runs",
-          "columnsFrom": [
-            "company_id"
-          ],
+          "columnsFrom": ["company_id"],
           "tableTo": "companies",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -1226,85 +1178,52 @@
     "public.bank_account_type": {
       "name": "bank_account_type",
       "schema": "public",
-      "values": [
-        "ahorros",
-        "corriente"
-      ]
+      "values": ["ahorros", "corriente"]
     },
     "public.contract_type": {
       "name": "contract_type",
       "schema": "public",
-      "values": [
-        "indefinido"
-      ]
+      "values": ["indefinido"]
     },
     "public.employee_status": {
       "name": "employee_status",
       "schema": "public",
-      "values": [
-        "activo",
-        "inactivo"
-      ]
+      "values": ["activo", "inactivo"]
     },
     "public.id_document_type": {
       "name": "id_document_type",
       "schema": "public",
-      "values": [
-        "cedula",
-        "pasaporte"
-      ]
+      "values": ["cedula", "pasaporte"]
     },
     "public.legal_table_status": {
       "name": "legal_table_status",
       "schema": "public",
-      "values": [
-        "draft",
-        "active"
-      ]
+      "values": ["draft", "active"]
     },
     "public.membership_role": {
       "name": "membership_role",
       "schema": "public",
-      "values": [
-        "admin_org",
-        "rrhh",
-        "consulta"
-      ]
+      "values": ["admin_org", "rrhh", "consulta"]
     },
     "public.pay_frequency": {
       "name": "pay_frequency",
       "schema": "public",
-      "values": [
-        "quincenal",
-        "mensual"
-      ]
+      "values": ["quincenal", "mensual"]
     },
     "public.payroll_kind": {
       "name": "payroll_kind",
       "schema": "public",
-      "values": [
-        "regular",
-        "decimo"
-      ]
+      "values": ["regular", "decimo"]
     },
     "public.payroll_status": {
       "name": "payroll_status",
       "schema": "public",
-      "values": [
-        "borrador",
-        "calculada",
-        "en_revision",
-        "aprobada",
-        "pagada"
-      ]
+      "values": ["borrador", "calculada", "en_revision", "aprobada", "pagada"]
     },
     "public.salary_type": {
       "name": "salary_type",
       "schema": "public",
-      "values": [
-        "mensual",
-        "por_hora"
-      ]
+      "values": ["mensual", "por_hora"]
     }
   },
   "schemas": {},

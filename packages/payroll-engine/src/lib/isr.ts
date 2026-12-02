@@ -14,11 +14,16 @@ export function annualIsr(annualIncome: DecLike, table: IsrTable): Dec {
     (b) => income.gt(b.from) && (b.to === null || !income.gt(b.to)),
   );
   if (!bracket) return Dec.ZERO; // income within the first (0%) bracket
-  return Dec.of(bracket.fixed).add(income.sub(bracket.from).mul(Dec.pct(bracket.rate)));
+  return Dec.of(bracket.fixed).add(
+    income.sub(bracket.from).mul(Dec.pct(bracket.rate)),
+  );
 }
 
 /** Annual income projection used for withholding: monthly salary × projection months. */
-export function projectAnnualIncome(monthlySalary: DecLike, table: IsrTable): Dec {
+export function projectAnnualIncome(
+  monthlySalary: DecLike,
+  table: IsrTable,
+): Dec {
   return Dec.of(monthlySalary).mul(table.projectionMonths);
 }
 
@@ -51,5 +56,7 @@ export function marginalWithholding(
 ): Dec {
   const extra = Dec.of(extraIncome);
   if (!extra.gt(0)) return Dec.ZERO;
-  return annualIsr(Dec.of(projection).add(extra), table).sub(annualIsr(projection, table));
+  return annualIsr(Dec.of(projection).add(extra), table).sub(
+    annualIsr(projection, table),
+  );
 }

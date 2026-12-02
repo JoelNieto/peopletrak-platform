@@ -65,9 +65,24 @@ export const PANAMA_TABLES: LegalTables = {
       data: {
         divisor: 12,
         partidas: [
-          { number: 1, from: { month: 12, day: 16 }, to: { month: 4, day: 15 }, payDate: { month: 4, day: 15 } },
-          { number: 2, from: { month: 4, day: 16 }, to: { month: 8, day: 15 }, payDate: { month: 8, day: 15 } },
-          { number: 3, from: { month: 8, day: 16 }, to: { month: 12, day: 15 }, payDate: { month: 12, day: 15 } },
+          {
+            number: 1,
+            from: { month: 12, day: 16 },
+            to: { month: 4, day: 15 },
+            payDate: { month: 4, day: 15 },
+          },
+          {
+            number: 2,
+            from: { month: 4, day: 16 },
+            to: { month: 8, day: 15 },
+            payDate: { month: 8, day: 15 },
+          },
+          {
+            number: 3,
+            from: { month: 8, day: 16 },
+            to: { month: 12, day: 15 },
+            payDate: { month: 12, day: 15 },
+          },
         ],
       },
     },
@@ -78,7 +93,8 @@ export const PANAMA_TABLES: LegalTables = {
       validFrom: '2026-01-01',
       validTo: null,
       status: 'active',
-      source: 'Código de Trabajo art. 33 (pendiente de validar con asesor laboral)',
+      source:
+        'Código de Trabajo art. 33 (pendiente de validar con asesor laboral)',
       data: {
         surcharges: { diurna: '25', nocturna: '50', mixta_nocturna: '75' },
       },

@@ -1,0 +1,123 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-02T14:00:00Z"
+ },
+ "title": "Peopletrak — Pantallas clave",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1080,
+   "title": "Inicio",
+   "expand": "fill"
+  },
+  "Colaboradores.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 1100,
+   "title": "Colaboradores",
+   "expand": "fill"
+  },
+  "Planilla.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 1240,
+   "title": "Planilla en revisión",
+   "expand": "fill"
+  },
+  "Liquidacion.dc.html": {
+   "x": 4560,
+   "y": 0,
+   "w": 1440,
+   "h": 1080,
+   "title": "Liquidación · revisión",
+   "expand": "fill"
+  },
+  "Vacaciones.dc.html": {
+   "x": 0,
+   "y": 1360,
+   "w": 1440,
+   "h": 920,
+   "title": "Vacaciones y ausencias",
+   "expand": "fill"
+  },
+  "Expediente.dc.html": {
+   "x": 1520,
+   "y": 1360,
+   "w": 1440,
+   "h": 1200,
+   "title": "Expediente del colaborador",
+   "expand": "fill"
+  },
+  "Onboarding.dc.html": {
+   "x": 3040,
+   "y": 1360,
+   "w": 1440,
+   "h": 1220,
+   "title": "Configura tu empresa",
+   "expand": "fill"
+  },
+  "Onboarding-Planilla.dc.html": {
+   "x": 4560,
+   "y": 1360,
+   "w": 1440,
+   "h": 1400,
+   "title": "Configura tu empresa · paso 3",
+   "expand": "fill"
+  },
+  "Onboarding-Colaboradores.dc.html": {
+   "x": 6080,
+   "y": 1360,
+   "w": 1440,
+   "h": 1260,
+   "title": "Configura tu empresa · paso 4",
+   "expand": "fill"
+  },
+  "Comprobante.dc.html": {
+   "x": 7600,
+   "y": 1360,
+   "w": 816,
+   "h": 1056,
+   "title": "Comprobante de pago (PDF)"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Colaboradores.dc.html",
+  "Planilla.dc.html",
+  "Liquidacion.dc.html",
+  "Vacaciones.dc.html",
+  "Expediente.dc.html",
+  "Onboarding.dc.html",
+  "Onboarding-Planilla.dc.html",
+  "Onboarding-Colaboradores.dc.html",
+  "Comprobante.dc.html"
+ ],
+ "notes": {
+  "t": {
+   "x": 0,
+   "y": -300,
+   "text": "Peopletrak — pantallas clave del MVP",
+   "kind": "title1",
+   "maxW": 8416
+  }
+ },
+ "designSystems": [
+  {
+   "title": "Peopletrak",
+   "namespace": "peopletrak",
+   "artifact": "https://claude.ai/artifact/9DSHPNjSSbHRS5hYFbA9rV",
+   "version": "1796218669-99fa",
+   "copiedAt": "2026-12-02T13:55:14Z"
+  }
+ ]
+}

@@ -23,7 +23,9 @@ export async function seedLegalTables(
   const inserted = await db
     .insert(legalTableVersions)
     .values(rows)
-    .onConflictDoNothing({ target: [legalTableVersions.code, legalTableVersions.version] })
+    .onConflictDoNothing({
+      target: [legalTableVersions.code, legalTableVersions.version],
+    })
     .returning({ id: legalTableVersions.id });
   return inserted.length;
 }
@@ -31,7 +33,13 @@ export async function seedLegalTables(
 /** Reads active legal tables back into the engine's shape. */
 export async function loadLegalTables(db: Database): Promise<LegalTables> {
   const rows = await db.select().from(legalTableVersions);
-  const out: LegalTables = { css: [], seguroEducativo: [], isr: [], decimo: [], overtime: [] };
+  const out: LegalTables = {
+    css: [],
+    seguroEducativo: [],
+    isr: [],
+    decimo: [],
+    overtime: [],
+  };
   for (const r of rows) {
     const list = out[r.code as keyof LegalTables] as unknown[] | undefined;
     if (!list) continue;

@@ -5,7 +5,9 @@ describe('PayrollController', () => {
   let controller: PayrollController;
 
   beforeAll(async () => {
-    const mod = await Test.createTestingModule({ controllers: [PayrollController] }).compile();
+    const mod = await Test.createTestingModule({
+      controllers: [PayrollController],
+    }).compile();
     controller = mod.get(PayrollController);
   });
 
@@ -26,7 +28,11 @@ describe('PayrollController', () => {
         employeeId: 'x',
         monthlySalary: '1850.00',
         frequency: 'quincenal',
-        period: { start: '2020-01-01', end: '2020-01-15', payDate: '2020-01-15' },
+        period: {
+          start: '2020-01-01',
+          end: '2020-01-15',
+          payDate: '2020-01-15',
+        },
         employerRiskRate: '0.98',
       }),
     ).toThrow(/No active css table version/);

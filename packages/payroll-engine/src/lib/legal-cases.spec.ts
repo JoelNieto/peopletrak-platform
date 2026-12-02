@@ -6,12 +6,20 @@
  * these cases are to be re-derived and signed by the labour lawyer and the tax
  * advisor (PRD: "casos de prueba firmados por ellos").
  */
-import { calculateDecimoPartida, decimoWindow, decimoWindowFor } from './decimo';
+import {
+  calculateDecimoPartida,
+  decimoWindow,
+  decimoWindowFor,
+} from './decimo';
 import { PANAMA_TABLES } from './panama-tables';
 import { calculateRegularPayslip, type RegularPayslipInput } from './payslip';
 import type { PayslipResult } from './result';
 
-const period = { start: '2026-12-01', end: '2026-12-15', payDate: '2026-12-15' };
+const period = {
+  start: '2026-12-01',
+  end: '2026-12-15',
+  payDate: '2026-12-15',
+};
 
 function quincena(
   employeeId: string,
@@ -19,33 +27,115 @@ function quincena(
   extra: Partial<RegularPayslipInput> = {},
 ): PayslipResult {
   return calculateRegularPayslip(
-    { employeeId, monthlySalary, frequency: 'quincenal', period, employerRiskRate: '0.98', ...extra },
+    {
+      employeeId,
+      monthlySalary,
+      frequency: 'quincenal',
+      period,
+      employerRiskRate: '0.98',
+      ...extra,
+    },
     PANAMA_TABLES,
   );
 }
 
-const line = (r: PayslipResult, code: string) => r.lines.find((l) => l.code === code)?.amount;
+const line = (r: PayslipResult, code: string) =>
+  r.lines.find((l) => l.code === code)?.amount;
 
 describe('quincena regular — planilla 1ª quincena dic 2026', () => {
   // [name, monthly salary, gross, CSS 9.75%, SE 1.25%, ISR, other, net]
-  const cases: [string, string, string, string, string, string, string, string][] = [
-    ['María González', '1850.00', '925.00', '90.19', '11.56', '75.29', '0', '747.96'],
-    ['Ana Rodríguez', '2400.00', '1200.00', '117.00', '15.00', '116.54', '0', '951.46'],
-    ['Carlos Pérez', '950.00', '475.00', '46.31', '5.94', '7.79', '25.00', '389.96'],
+  const cases: [
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+  ][] = [
+    [
+      'María González',
+      '1850.00',
+      '925.00',
+      '90.19',
+      '11.56',
+      '75.29',
+      '0',
+      '747.96',
+    ],
+    [
+      'Ana Rodríguez',
+      '2400.00',
+      '1200.00',
+      '117.00',
+      '15.00',
+      '116.54',
+      '0',
+      '951.46',
+    ],
+    [
+      'Carlos Pérez',
+      '950.00',
+      '475.00',
+      '46.31',
+      '5.94',
+      '7.79',
+      '25.00',
+      '389.96',
+    ],
     // Ties (exactly half a cent) round half-up: 9.75% × 390.00 = 38.025 → 38.03
     // and 1.25% × 450.00 = 5.625 → 5.63. The mockup shows 38.02 / 5.62
     // (half-even). Rounding rule pending — see docs/open-questions.md.
-    ['Yariela Castillo', '780.00', '390.00', '38.03', '4.88', '0.00', '0', '347.09'],
-    ['Marcos Saldaña', '900.00', '450.00', '43.88', '5.63', '4.04', '0', '396.45'],
-    ['Daniela Ho', '2950.00', '1475.00', '143.81', '18.44', '157.79', '0', '1154.96'],
-    ['Rubén Quintero', '720.00', '360.00', '35.10', '4.50', '0.00', '0', '320.40'],
+    [
+      'Yariela Castillo',
+      '780.00',
+      '390.00',
+      '38.03',
+      '4.88',
+      '0.00',
+      '0',
+      '347.09',
+    ],
+    [
+      'Marcos Saldaña',
+      '900.00',
+      '450.00',
+      '43.88',
+      '5.63',
+      '4.04',
+      '0',
+      '396.45',
+    ],
+    [
+      'Daniela Ho',
+      '2950.00',
+      '1475.00',
+      '143.81',
+      '18.44',
+      '157.79',
+      '0',
+      '1154.96',
+    ],
+    [
+      'Rubén Quintero',
+      '720.00',
+      '360.00',
+      '35.10',
+      '4.50',
+      '0.00',
+      '0',
+      '320.40',
+    ],
     ['Itzel Morán', '850.00', '425.00', '41.44', '5.31', '0.29', '0', '377.96'],
   ];
 
   it.each(cases)('%s', (name, salary, gross, css, se, isr, other, net) => {
     const r = quincena(name, salary, {
       otherDeductions:
-        other === '0' ? [] : [{ code: 'PRESTAMO', label: 'Préstamo', amount: other }],
+        other === '0'
+          ? []
+          : [{ code: 'PRESTAMO', label: 'Préstamo', amount: other }],
     });
     expect(r.totals.gross).toBe(gross);
     expect(line(r, 'CSS')).toBe(css);
@@ -64,13 +154,25 @@ describe('quincena regular — planilla 1ª quincena dic 2026', () => {
       isr: 'ISR 2026',
     });
     const css = r.lines.find((l) => l.code === 'CSS');
-    expect(css).toMatchObject({ base: '925.00', rate: '9.75', formula: '9.75% × 925.00' });
-    expect(r.lines.find((l) => l.code === 'SALARIO')?.formula).toBe('1,850.00 ÷ 2');
+    expect(css).toMatchObject({
+      base: '925.00',
+      rate: '9.75',
+      formula: '9.75% × 925.00',
+    });
+    expect(r.lines.find((l) => l.code === 'SALARIO')?.formula).toBe(
+      '1,850.00 ÷ 2',
+    );
   });
 
   it('Carlos Pérez payslip: employer contributions', () => {
     const r = quincena('carlos', '950.00', {
-      otherDeductions: [{ code: 'PRESTAMO', label: 'Préstamo · Caja de Ahorros', amount: '25.00' }],
+      otherDeductions: [
+        {
+          code: 'PRESTAMO',
+          label: 'Préstamo · Caja de Ahorros',
+          amount: '25.00',
+        },
+      ],
     });
     expect(r.totals.deductions).toBe('85.04');
     expect(line(r, 'CSS_PATRONAL')).toBe('62.94');
@@ -97,18 +199,27 @@ describe('prorrateo y alertas', () => {
   it('flags negative net and salary below the minimum', () => {
     const r = quincena('x', '700.00', {
       minimumMonthlyWage: '750.00',
-      otherDeductions: [{ code: 'ACREEDOR', label: 'Acreedor', amount: '400.00' }],
+      otherDeductions: [
+        { code: 'ACREEDOR', label: 'Acreedor', amount: '400.00' },
+      ],
     });
-    expect(r.alerts.map((a) => a.code).sort()).toEqual(['BELOW_MINIMUM_WAGE', 'NET_NEGATIVE']);
+    expect(r.alerts.map((a) => a.code).sort()).toEqual([
+      'BELOW_MINIMUM_WAGE',
+      'NET_NEGATIVE',
+    ]);
   });
 
   it('applies marginal ISR to extra taxable earnings', () => {
     const base = quincena('x', '1850.00');
     const withBonus = quincena('x', '1850.00', {
-      extraEarnings: [{ code: 'BONO', label: 'Bonificación', amount: '200.00' }],
+      extraEarnings: [
+        { code: 'BONO', label: 'Bonificación', amount: '200.00' },
+      ],
     });
     // 15% marginal on 200.00 = 30.00 more ISR
-    expect(Number(line(withBonus, 'ISR')) - Number(line(base, 'ISR'))).toBeCloseTo(30, 2);
+    expect(
+      Number(line(withBonus, 'ISR')) - Number(line(base, 'ISR')),
+    ).toBeCloseTo(30, 2);
     expect(line(withBonus, 'CSS')).toBe('109.69'); // 9.75% × 1,125.00
   });
 });
@@ -126,17 +237,31 @@ describe('décimo tercer mes', () => {
 
   it('1ª partida starts in the previous year', () => {
     const w = decimoWindow(2027, 1, PANAMA_TABLES.decimo[0].data);
-    expect([w.from, w.to, w.payDate]).toEqual(['2026-12-16', '2027-04-15', '2027-04-15']);
+    expect([w.from, w.to, w.payDate]).toEqual([
+      '2026-12-16',
+      '2027-04-15',
+      '2027-04-15',
+    ]);
   });
 
   it('finds the window for a date', () => {
-    expect(decimoWindowFor('2026-12-20', PANAMA_TABLES.decimo[0].data).partida).toBe(1);
-    expect(decimoWindowFor('2026-12-15', PANAMA_TABLES.decimo[0].data).partida).toBe(3);
+    expect(
+      decimoWindowFor('2026-12-20', PANAMA_TABLES.decimo[0].data).partida,
+    ).toBe(1);
+    expect(
+      decimoWindowFor('2026-12-15', PANAMA_TABLES.decimo[0].data).partida,
+    ).toBe(3);
   });
 
   it('María González, 3ª partida: reduced CSS, no SE, proportional ISR', () => {
     const r = calculateDecimoPartida(
-      { employeeId: 'maria', year: 2026, partida: 3, computableEarnings: '7400.00', monthlySalary: '1850.00' },
+      {
+        employeeId: 'maria',
+        year: 2026,
+        partida: 3,
+        computableEarnings: '7400.00',
+        monthlySalary: '1850.00',
+      },
       PANAMA_TABLES,
     );
     expect(line(r, 'DECIMO')).toBe('616.67'); // 7,400 ÷ 12

@@ -1,0 +1,147 @@
+/* Peopletrak — generated from docs/design/tokens.json by tools/build-tokens.mjs. Do not edit. */
+
+:root {
+  color-scheme: light;
+  --surface: #F5F8F8;
+  --surface-raised: #FFFFFF;
+  --surface-sunken: #EBF0F0;
+  --line: #DDE7E7;
+  --input-border: #7A8C92;
+  --ink: #11333F;
+  --ink-muted: #56656B;
+  --primary: #1B6F5F;
+  --primary-hover: #155749;
+  --on-primary: #FFFFFF;
+  --primary-soft: #E6F4F1;
+  --on-primary-soft: #1B6F5F;
+  --secondary: #11333F;
+  --brand: #2E9C86;
+  --brand-tint: #BFE3DB;
+  --brand-deep: #11333F;
+  --focus: #2E9C86;
+  --success: #1D7A46;
+  --success-soft: #E5F5EB;
+  --warning: #92400E;
+  --warning-soft: #FEF3C7;
+  --danger: #B42318;
+  --danger-soft: #FEE4E2;
+  --info: #1D4ED8;
+  --info-soft: #DBEAFE;
+  --teal-50: #E6F4F1;
+  --teal-100: #BFE3DB;
+  --teal-200: #8FCFC0;
+  --teal-300: #5CC6AF;
+  --teal-400: #3FA992;
+  --teal-500: #2E9C86;
+  --teal-600: #24846F;
+  --teal-700: #1B6F5F;
+  --teal-800: #155749;
+  --teal-900: #0E3F37;
+  --petrol-50: #EAF0F2;
+  --petrol-100: #CCDAE0;
+  --petrol-300: #6B8E9C;
+  --petrol-500: #2F5F73;
+  --petrol-700: #1E4A5C;
+  --petrol-900: #11333F;
+  --petrol-950: #0A2129;
+  --shadow-sm: 0 1px 2px rgba(17, 51, 63, 0.06);
+  --shadow-md: 0 4px 12px rgba(17, 51, 63, 0.08);
+  --shadow-lg: 0 12px 32px rgba(17, 51, 63, 0.14);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-full: 9999px;
+  --font-display: Sora, system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #0A1A20;
+  --surface-raised: #11262E;
+  --surface-sunken: #071318;
+  --line: #22404A;
+  --input-border: #6E909A;
+  --ink: #E6EFF1;
+  --ink-muted: #9BB1B8;
+  --primary: #5CC6AF;
+  --primary-hover: #7DD3C0;
+  --on-primary: #062520;
+  --primary-soft: #123C35;
+  --on-primary-soft: #8FDCCB;
+  --secondary: #CCDAE0;
+  --brand: #3FA992;
+  --brand-tint: #155749;
+  --brand-deep: #1E4A5C;
+  --focus: #5CC6AF;
+  --success: #6FD39A;
+  --success-soft: #12301F;
+  --warning: #F5B95C;
+  --warning-soft: #3A2A0E;
+  --danger: #F97066;
+  --danger-soft: #3D1512;
+  --info: #84ADFF;
+  --info-soft: #13254A;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --surface: #0A1A20;
+    --surface-raised: #11262E;
+    --surface-sunken: #071318;
+    --line: #22404A;
+    --input-border: #6E909A;
+    --ink: #E6EFF1;
+    --ink-muted: #9BB1B8;
+    --primary: #5CC6AF;
+    --primary-hover: #7DD3C0;
+    --on-primary: #062520;
+    --primary-soft: #123C35;
+    --on-primary-soft: #8FDCCB;
+    --secondary: #CCDAE0;
+    --brand: #3FA992;
+    --brand-tint: #155749;
+    --brand-deep: #1E4A5C;
+    --focus: #5CC6AF;
+    --success: #6FD39A;
+    --success-soft: #12301F;
+    --warning: #F5B95C;
+    --warning-soft: #3A2A0E;
+    --danger: #F97066;
+    --danger-soft: #3D1512;
+    --info: #84ADFF;
+    --info-soft: #13254A;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.45);
+    --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.55);
+  }
+}
+
+/* Type styles */
+.pt-text-display-xl { font-family: var(--font-display); font-size: 40px; line-height: 48px; font-weight: 700; letter-spacing: -0.02em; }
+.pt-text-display-lg { font-family: var(--font-display); font-size: 32px; line-height: 40px; font-weight: 700; letter-spacing: -0.01em; }
+.pt-text-heading-lg { font-family: var(--font-display); font-size: 24px; line-height: 32px; font-weight: 600; }
+.pt-text-heading-md { font-family: var(--font-display); font-size: 20px; line-height: 28px; font-weight: 600; }
+.pt-text-heading-sm { font-family: var(--font-display); font-size: 16px; line-height: 24px; font-weight: 600; }
+.pt-text-body-lg { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 400; }
+.pt-text-body { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; }
+.pt-text-body-strong { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 600; }
+.pt-text-caption { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 500; }
+.pt-text-overline { font-family: var(--font-sans); font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.pt-text-figure-xl { font-family: var(--font-mono); font-size: 32px; line-height: 40px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.pt-text-figure { font-family: var(--font-mono); font-size: 14px; line-height: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }

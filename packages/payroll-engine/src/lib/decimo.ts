@@ -26,11 +26,16 @@ const iso = (year: number, md: MonthDay) =>
   `${year}-${String(md.month).padStart(2, '0')}-${String(md.day).padStart(2, '0')}`;
 
 /** Earnings window and pay date of a partida whose pay date falls in `year`. */
-export function decimoWindow(year: number, partida: 1 | 2 | 3, table: DecimoTable): DecimoWindow {
+export function decimoWindow(
+  year: number,
+  partida: 1 | 2 | 3,
+  table: DecimoTable,
+): DecimoWindow {
   const p = findPartida(table, partida);
   // A window that starts later in the calendar than it ends begins in the previous year.
   const startsPrevYear =
-    p.from.month > p.to.month || (p.from.month === p.to.month && p.from.day > p.to.day);
+    p.from.month > p.to.month ||
+    (p.from.month === p.to.month && p.from.day > p.to.day);
   return {
     partida,
     year,
@@ -41,7 +46,10 @@ export function decimoWindow(year: number, partida: 1 | 2 | 3, table: DecimoTabl
 }
 
 /** The partida window that contains `date` (for provisions and settlements). */
-export function decimoWindowFor(date: IsoDate, table: DecimoTable): DecimoWindow {
+export function decimoWindowFor(
+  date: IsoDate,
+  table: DecimoTable,
+): DecimoWindow {
   const year = Number(date.slice(0, 4));
   for (const y of [year, year + 1]) {
     for (const p of table.partidas) {
@@ -75,7 +83,10 @@ export interface DecimoInput {
  * Calculates a décimo tercer mes partida: computable earnings ÷ 12, with the
  * reduced CSS rates, no Seguro Educativo, and ISR per the annual projection.
  */
-export function calculateDecimoPartida(input: DecimoInput, tables: LegalTables): PayslipResult {
+export function calculateDecimoPartida(
+  input: DecimoInput,
+  tables: LegalTables,
+): PayslipResult {
   // The décimo table itself is chosen by the pay year; the rate tables by the pay date.
   const decimo = selectVersion('decimo', tables.decimo, `${input.year}-01-01`);
   const window = decimoWindow(input.year, input.partida, decimo.data);
@@ -109,7 +120,11 @@ export function calculateDecimoPartida(input: DecimoInput, tables: LegalTables):
   });
 
   const projection = projectAnnualIncome(input.monthlySalary, isr.data);
-  const isrAmount = proportionalWithholding(amount, projection, isr.data).round2();
+  const isrAmount = proportionalWithholding(
+    amount,
+    projection,
+    isr.data,
+  ).round2();
   lines.push({
     code: 'ISR',
     label: 'Impuesto sobre la renta',
@@ -138,13 +153,20 @@ export function calculateDecimoPartida(input: DecimoInput, tables: LegalTables):
     period: { start: window.from, end: window.to, payDate: window.payDate },
     lines,
     totals: summarize(lines),
-    tableVersions: { decimo: decimo.version, css: css.version, isr: isr.version },
+    tableVersions: {
+      decimo: decimo.version,
+      css: css.version,
+      isr: isr.version,
+    },
     alerts: [],
   };
 }
 
 /** Accrued décimo liability for the current window: computable earnings so far ÷ divisor. */
-export function decimoProvision(computableEarningsToDate: Amount, table: DecimoTable): Amount {
+export function decimoProvision(
+  computableEarningsToDate: Amount,
+  table: DecimoTable,
+): Amount {
   return Dec.of(computableEarningsToDate).div(table.divisor).toFixed2();
 }
 

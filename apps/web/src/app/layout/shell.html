@@ -1,0 +1,86 @@
+<a class="pt-skip-link" href="#contenido">Saltar al contenido</a>
+<div class="shell">
+  <nav
+    class="pt-sidenav"
+    [class.open]="navOpen()"
+    id="navegacion"
+    aria-label="Principal"
+  >
+    <a class="pt-sidenav-brand" routerLink="/inicio">
+      <img
+        src="brand/peopletrak-mark-reversed.svg"
+        alt=""
+        width="28"
+        height="28"
+      />Peopletrak
+    </a>
+    <button type="button" class="company-switcher" disabled>
+      <span>
+        <span class="company-switcher-label">Empresa</span>
+        Sin empresas todavía
+      </span>
+      <pt-icon name="chevronDown" />
+    </button>
+    @for (item of main; track item.path) {
+    <a
+      class="pt-navlink"
+      [routerLink]="item.path"
+      routerLinkActive
+      #rla="routerLinkActive"
+      [attr.aria-current]="rla.isActive ? 'page' : null"
+    >
+      <pt-icon [name]="item.icon" />{{ item.label }}
+    </a>
+    }
+    <div class="pt-sidenav-label">Empresa</div>
+    @for (item of company; track item.path) {
+    <a
+      class="pt-navlink"
+      [routerLink]="item.path"
+      routerLinkActive
+      #rla="routerLinkActive"
+      [attr.aria-current]="rla.isActive ? 'page' : null"
+    >
+      <pt-icon [name]="item.icon" />{{ item.label }}
+    </a>
+    }
+  </nav>
+  @if (navOpen()) {
+  <button
+    type="button"
+    class="nav-backdrop"
+    aria-label="Cerrar menú"
+    (click)="navOpen.set(false)"
+  ></button>
+  }
+
+  <div class="content">
+    <header class="topbar">
+      <button
+        type="button"
+        class="pt-icon-btn menu-btn"
+        aria-label="Menú"
+        aria-controls="navegacion"
+        [attr.aria-expanded]="navOpen()"
+        (click)="navOpen.set(!navOpen())"
+      >
+        <pt-icon name="menu" />
+      </button>
+      <span class="topbar-brand">
+        <img
+          src="brand/peopletrak-mark.svg"
+          alt=""
+          width="24"
+          height="24"
+        />Peopletrak
+      </span>
+      <span class="spacer"></span>
+      <button type="button" class="pt-icon-btn" aria-label="Notificaciones">
+        <pt-icon name="bell" />
+      </button>
+    </header>
+    <main id="contenido" tabindex="-1">
+      <router-outlet />
+    </main>
+  </div>
+</div>
