@@ -36,6 +36,20 @@
       "when": 1796222840874,
       "tag": "0004_company_contact",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796225359237,
+      "tag": "0005_invitations",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796225360096,
+      "tag": "0006_invitations_rls_and_accept",
+      "breakpoints": true
     }
   ]
 }

@@ -126,6 +126,38 @@ export const companies = pgTable(
   ],
 );
 
+/**
+ * Invitations to join an organization. Only the SHA-256 of the token is
+ * stored; the link with the token is shown once to whoever creates it.
+ */
+export const invitations = pgTable(
+  'invitations',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    /** Lower-cased; must match the accepting user's email. */
+    email: text('email').notNull(),
+    role: membershipRole('role').notNull(),
+    companyIds: uuid('company_ids').array(),
+    tokenHash: text('token_hash').notNull().unique(),
+    invitedBy: text('invited_by')
+      .notNull()
+      .references(() => authUser.id),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+    acceptedBy: text('accepted_by').references(() => authUser.id),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('invitations_org_idx').on(t.organizationId, t.createdAt),
+    // One open invitation per email and organization.
+    uniqueIndex('invitations_pending_email_uq')
+      .on(t.organizationId, t.email)
+      .where(sql`accepted_at is null and revoked_at is null`),
+  ],
+);
+
 // ── People ─────────────────────────────────────────────────────────────────
 export const employees = pgTable(
   'employees',
@@ -309,6 +341,7 @@ export const auditLog = pgTable(
 /** Tables that carry organization_id and are protected by RLS. */
 export const TENANT_TABLES = [
   'memberships',
+  'invitations',
   'companies',
   'employees',
   'employee_salary_history',

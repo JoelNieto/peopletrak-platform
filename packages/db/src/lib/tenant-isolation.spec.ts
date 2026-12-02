@@ -13,7 +13,8 @@ import {
 } from '@peopletrak/payroll-engine';
 import { eq, sql } from 'drizzle-orm';
 import type { Pool } from 'pg';
-import { createDb, runMigrations, withTenant, type Database } from './client';
+import { createDb, withTenant, type Database } from './client';
+import { prepareTestDatabase } from './test-database';
 import {
   auditLog,
   companies,
@@ -27,7 +28,6 @@ import { loadLegalTables, seedLegalTables } from './seed-legal-tables';
 const url = process.env['TEST_DATABASE_URL'];
 const MIGRATIONS = resolve(import.meta.dirname, '../../migrations');
 const APP_ROLE = 'pt_app_test';
-const APP_PASSWORD = 'pt_app_test';
 
 /** Drizzle wraps driver errors ("Failed query…"); match the PostgreSQL cause. */
 async function expectDbError(p: Promise<unknown>, pattern: RegExp) {
@@ -47,23 +47,17 @@ const CO_B = '00000000-0000-4000-8000-0000000000cb';
 describe.skipIf(!url)('database (PostgreSQL)', () => {
   let admin: { db: Database; pool: Pool };
   let app: { db: Database; pool: Pool };
+  let appUrl: string;
 
   beforeAll(async () => {
-    admin = createDb(url as string);
-    await admin.db.execute(sql`drop schema if exists public cascade`);
-    await admin.db.execute(sql`drop schema if exists drizzle cascade`);
-    await admin.db.execute(sql`create schema public`);
-    await runMigrations(admin.db, MIGRATIONS);
-    await admin.db.execute(
-      sql.raw(`
-      do $$ begin
-        if not exists (select 1 from pg_roles where rolname = '${APP_ROLE}') then
-          create role ${APP_ROLE} login password '${APP_PASSWORD}';
-        end if;
-      end $$;
-      grant peopletrak_app to ${APP_ROLE};
-    `),
-    );
+    const dbName = `${new URL(url as string).pathname.slice(1)}_db`;
+    const test = await prepareTestDatabase(url as string, {
+      database: dbName,
+      appRole: APP_ROLE,
+      migrationsFolder: MIGRATIONS,
+    });
+    admin = createDb(test.adminUrl);
+    appUrl = test.appUrl;
 
     // Fixtures inserted as superuser (bypasses RLS).
     await admin.db.insert(organizations).values([
@@ -110,10 +104,7 @@ describe.skipIf(!url)('database (PostgreSQL)', () => {
       .insert(employees)
       .values([employee(ORG_A, CO_A, 'Ana'), employee(ORG_B, CO_B, 'Beto')]);
 
-    const u = new URL(url as string);
-    u.username = APP_ROLE;
-    u.password = APP_PASSWORD;
-    app = createDb(u.toString());
+    app = createDb(appUrl);
   });
 
   afterAll(async () => {

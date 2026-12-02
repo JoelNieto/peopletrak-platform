@@ -12,6 +12,11 @@ import { EmployeesController } from '../employees/employees.controller';
 import { EmployeesService } from '../employees/employees.service';
 import { HealthController } from '../health/health.controller';
 import { MeController } from '../me/me.controller';
+import {
+  InvitationsController,
+  MembersController,
+} from '../members/members.controller';
+import { MembersService } from '../members/members.service';
 import { PayrollController } from '../payroll/payroll.controller';
 import { ConfigModule } from './config.module';
 
@@ -19,6 +24,8 @@ import { ConfigModule } from './config.module';
   imports: [ConfigModule, DbModule, AuthModule],
   controllers: [
     HealthController,
+    MembersController,
+    InvitationsController,
     MeController,
     CompaniesController,
     EmployeesController,
@@ -35,6 +42,7 @@ import { ConfigModule } from './config.module';
     AuditService,
     CompaniesService,
     EmployeesService,
+    MembersService,
   ],
 })
 export class AppModule {}

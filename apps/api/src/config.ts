@@ -19,6 +19,8 @@ const schema = z.object({
       'must be 32 bytes, base64',
     ),
   PORT: z.coerce.number().default(3000),
+  /** Better Auth brute-force limits. Only tests turn this off. */
+  AUTH_RATE_LIMIT: z.stringbool().default(true),
 });
 
 export type AppConfig = z.infer<typeof schema>;

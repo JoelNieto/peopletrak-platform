@@ -7,10 +7,9 @@
  */
 import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { createDb, runMigrations } from '@peopletrak/db';
+import { prepareTestDatabase } from '@peopletrak/db';
 import { createHmac, randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
-import { sql } from 'drizzle-orm';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { ConfigModule } from './config.module';
@@ -48,41 +47,19 @@ describe.skipIf(!base)('API (e2e)', () => {
   let http: App;
 
   beforeAll(async () => {
-    const adminUrl = new URL(base as string);
-    const dbName = `${adminUrl.pathname.slice(1)}_api`;
-    const server = createDb(adminUrl.toString());
-    const exists = await server.db.execute(
-      sql`select 1 from pg_database where datname = ${dbName}`,
-    );
-    if (exists.rows.length === 0)
-      await server.db.execute(sql.raw(`create database "${dbName}"`));
-    await server.pool.end();
-
-    const testUrl = new URL(base as string);
-    testUrl.pathname = `/${dbName}`;
-    const admin = createDb(testUrl.toString());
-    await admin.db.execute(sql`drop schema if exists public cascade`);
-    await admin.db.execute(sql`drop schema if exists drizzle cascade`);
-    await admin.db.execute(sql`create schema public`);
-    await runMigrations(admin.db, MIGRATIONS);
-    await admin.db.execute(
-      sql.raw(`do $$ begin
-        create role ${APP_ROLE} login password '${APP_ROLE}';
-      exception when duplicate_object then null; end $$;
-      grant peopletrak_app to ${APP_ROLE};`),
-    );
-    await admin.pool.end();
-
-    const appUrl = new URL(testUrl);
-    appUrl.username = APP_ROLE;
-    appUrl.password = APP_ROLE;
+    const test = await prepareTestDatabase(base as string, {
+      database: `${new URL(base as string).pathname.slice(1)}_api`,
+      appRole: APP_ROLE,
+      migrationsFolder: MIGRATIONS,
+    });
     const config: AppConfig = {
-      DATABASE_URL: appUrl.toString(),
+      DATABASE_URL: test.appUrl,
       BETTER_AUTH_SECRET: randomBytes(32).toString('base64'),
       BETTER_AUTH_URL: 'http://localhost:4200',
       WEB_ORIGINS: 'http://localhost:4200',
       PEOPLETRAK_DATA_KEY: randomBytes(32).toString('base64'),
       PORT: 0,
+      AUTH_RATE_LIMIT: false,
     };
     const { AppModule } = await import('./app.module');
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
@@ -423,6 +400,185 @@ describe.skipIf(!base)('API (e2e)', () => {
       (await request(http).get('/api/v1/companies').set(adminB).expect(200))
         .body.data,
     ).toEqual([]);
+  });
+
+  describe('invitations and members', () => {
+    let link: string;
+    let rrhh: Record<string, string>;
+
+    it('invites by link, shows a public preview and blocks duplicates', async () => {
+      const bad = await request(http)
+        .post('/api/v1/invitations')
+        .set(adminA)
+        .send({ email: 'no-es-correo', role: 'jefe' })
+        .expect(400);
+      expect(Object.keys(bad.body.fields).sort()).toEqual(['email', 'role']);
+
+      const res = await request(http)
+        .post('/api/v1/invitations')
+        .set(adminA)
+        .send({
+          email: 'Ana@LasBrisas.test',
+          role: 'rrhh',
+          companyIds: [companyA],
+        })
+        .expect(201);
+      expect(res.body.data).toMatchObject({
+        email: 'ana@lasbrisas.test',
+        role: 'rrhh',
+        status: 'pendiente',
+      });
+      link = res.body.data.url;
+      expect(link).toMatch(/^http:\/\/localhost:4200\/invitacion\/[\w-]{40,}$/);
+
+      await request(http)
+        .post('/api/v1/invitations')
+        .set(adminA)
+        .send({ email: 'ana@lasbrisas.test', role: 'consulta' })
+        .expect(409);
+      await request(http)
+        .post('/api/v1/invitations')
+        .set(adminA)
+        .send({ email: 'admin@lasbrisas.test', role: 'rrhh' })
+        .expect(409);
+
+      const token = link.split('/').pop() as string;
+      const preview = await request(http)
+        .get(`/api/v1/invitations/preview/${token}`)
+        .expect(200);
+      expect(preview.body.data).toMatchObject({
+        organizationName: 'Grupo Las Brisas',
+        email: 'ana@lasbrisas.test',
+        role: 'rrhh',
+        status: 'pendiente',
+      });
+      await request(http)
+        .get('/api/v1/invitations/preview/no-existe-este-token-de-invitacion')
+        .expect(404);
+
+      const list = await request(http)
+        .get('/api/v1/invitations')
+        .set(adminA)
+        .expect(200);
+      expect(list.body.data[0]).toMatchObject({
+        email: 'ana@lasbrisas.test',
+        status: 'pendiente',
+      });
+      expect(JSON.stringify(list.body)).not.toContain(token);
+    });
+
+    it('accepts only for the invited email, once', async () => {
+      const token = link.split('/').pop() as string;
+      const other = await signUp('intruso@otra.test', 'Intruso');
+      const mismatch = await request(http)
+        .post('/api/v1/invitations/accept')
+        .set({ ...origin, Authorization: `Bearer ${other}` })
+        .send({ token })
+        .expect(409);
+      expect(mismatch.body.code).toBe('INVITATION_EMAIL_MISMATCH');
+
+      const ana = await signUp('ana@lasbrisas.test', 'Ana Rodríguez');
+      rrhh = { ...origin, Authorization: `Bearer ${ana}` };
+      await request(http)
+        .post('/api/v1/invitations/accept')
+        .set(rrhh)
+        .send({ token })
+        .expect(201);
+      const again = await request(http)
+        .post('/api/v1/invitations/accept')
+        .set(rrhh)
+        .send({ token })
+        .expect(409);
+      expect(again.body.code).toBe('INVITATION_USED');
+
+      const me = await request(http).get('/api/v1/me').set(rrhh).expect(200);
+      expect(me.body.data.memberships[0]).toMatchObject({
+        role: 'rrhh',
+        companyIds: [companyA],
+      });
+    });
+
+    it('applies the invited role: RR. HH. works without MFA but cannot manage users', async () => {
+      const list = await request(http)
+        .get(`/api/v1/companies/${companyA}/employees`)
+        .set(rrhh)
+        .expect(200);
+      expect(list.body.meta.total).toBe(3);
+      const forbidden = await request(http)
+        .get('/api/v1/members')
+        .set(rrhh)
+        .expect(403);
+      expect(forbidden.body.code).toBe('FORBIDDEN');
+    });
+
+    it('lets administrators change roles but never remove the last administrator', async () => {
+      const members = await request(http)
+        .get('/api/v1/members')
+        .set(adminA)
+        .expect(200);
+      const byEmail = Object.fromEntries(
+        members.body.data.map((m: { email: string; userId: string }) => [
+          m.email,
+          m.userId,
+        ]),
+      );
+      expect(Object.keys(byEmail).sort()).toEqual([
+        'admin@lasbrisas.test',
+        'ana@lasbrisas.test',
+      ]);
+
+      const last = await request(http)
+        .patch(`/api/v1/members/${byEmail['admin@lasbrisas.test']}`)
+        .set(adminA)
+        .send({ role: 'rrhh' })
+        .expect(409);
+      expect(last.body.code).toBe('LAST_ADMIN');
+      await request(http)
+        .delete(`/api/v1/members/${byEmail['admin@lasbrisas.test']}`)
+        .set(adminA)
+        .expect(409);
+
+      await request(http)
+        .patch(`/api/v1/members/${byEmail['ana@lasbrisas.test']}`)
+        .set(adminA)
+        .send({ role: 'consulta', companyIds: null })
+        .expect(200);
+      await request(http)
+        .post(`/api/v1/companies/${companyA}/employees`)
+        .set(rrhh)
+        .send({ ...maria, idDocument: '8-2-2' })
+        .expect(403);
+
+      await request(http)
+        .delete(`/api/v1/members/${byEmail['ana@lasbrisas.test']}`)
+        .set(adminA)
+        .expect(204);
+      expect(
+        (await request(http).get('/api/v1/companies').set(rrhh).expect(403))
+          .body.code,
+      ).toBe('NOT_A_MEMBER');
+    });
+
+    it('revokes pending invitations', async () => {
+      const res = await request(http)
+        .post('/api/v1/invitations')
+        .set(adminA)
+        .send({ email: 'luis@lasbrisas.test', role: 'consulta' })
+        .expect(201);
+      await request(http)
+        .delete(`/api/v1/invitations/${res.body.data.id}`)
+        .set(adminA)
+        .expect(204);
+      await request(http)
+        .delete(`/api/v1/invitations/${res.body.data.id}`)
+        .set(adminA)
+        .expect(404);
+      const token = (res.body.data.url as string).split('/').pop();
+      const preview = await request(http)
+        .get(`/api/v1/invitations/preview/${token}`)
+        .expect(200);
+      expect(preview.body.data.status).toBe('revocada');
+    });
   });
 
   it('revokes sessions on sign-out', async () => {

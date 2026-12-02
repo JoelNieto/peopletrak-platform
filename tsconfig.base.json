@@ -19,7 +19,8 @@
     "skipDefaultLibCheck": true,
     "paths": {
       "@peopletrak/payroll-engine": ["./packages/payroll-engine/src/index.ts"],
-      "@peopletrak/db": ["./packages/db/src/index.ts"]
+      "@peopletrak/db": ["./packages/db/src/index.ts"],
+      "@peopletrak/catalogs": ["./packages/catalogs/src/index.ts"]
     }
   },
   "exclude": ["node_modules", "tmp"]

@@ -26,7 +26,7 @@ export function createAuth(db: Database, config: AppConfig) {
       expiresIn: 60 * 60 * 12, // 12 h
       updateAge: 60 * 60, // refresh at most hourly while in use
     },
-    rateLimit: { enabled: true, window: 60, max: 30 },
+    rateLimit: { enabled: config.AUTH_RATE_LIMIT, window: 60, max: 30 },
     telemetry: { enabled: false },
     // twoFactor first: its sign-in hook expires the password-only session
     // before bearer() copies the session cookie into `set-auth-token`.
