@@ -1,0 +1,133 @@
+@if (preview.isLoading()) {
+<pt-auth-layout title="Abriendo tu invitación…">
+  <div
+    aria-busy="true"
+    style="
+      margin-top: var(--space-6);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+    "
+  >
+    <span class="pt-skeleton pt-skeleton-title" style="width: 70%"></span>
+    <span class="pt-skeleton pt-skeleton-text" style="width: 90%"></span>
+  </div>
+</pt-auth-layout>
+} @else if (preview.error() || !invitation()) {
+<pt-auth-layout
+  title="No encontramos esta invitación"
+  subtitle="Revisa que el enlace esté completo o pide a quien te invitó que lo vuelva a enviar."
+>
+  <p class="pt-link-row"><a routerLink="/ingresar">Ir a iniciar sesión</a></p>
+</pt-auth-layout>
+} @else if (invitation(); as inv) { @if (inv.status !== 'pendiente') {
+<pt-auth-layout
+  [title]="closed[inv.status].title"
+  [subtitle]="closed[inv.status].text"
+>
+  <p class="pt-link-row"><a routerLink="/ingresar">Ir a iniciar sesión</a></p>
+</pt-auth-layout>
+} @else {
+<pt-auth-layout
+  [title]="'Únete a ' + inv.organizationName"
+  [subtitle]="inv.invitedBy + ' te invitó a Peopletrak como ' + roleLabels[inv.role] + '.'"
+>
+  <div class="pt-alert" style="margin-top: var(--space-5)">
+    <div>
+      <p class="pt-alert-title">{{ roleLabels[inv.role] }}</p>
+      <p class="pt-alert-text">{{ roleDescriptions[inv.role] }}</p>
+    </div>
+  </div>
+
+  @if (error()) {
+  <div
+    class="pt-alert pt-alert-danger"
+    role="alert"
+    style="margin-top: var(--space-4)"
+  >
+    <p class="pt-alert-text">{{ error() }}</p>
+  </div>
+  } @if (me(); as m) { @if (emailMatches()) {
+  <div class="pt-form">
+    <p style="margin: 0">Entraste como <strong>{{ m.user.email }}</strong>.</p>
+    <button
+      type="button"
+      class="pt-btn pt-btn-primary pt-btn-lg"
+      [disabled]="busy()"
+      (click)="accept()"
+    >
+      {{ busy() ? 'Uniéndote…' : 'Unirme a ' + inv.organizationName }}
+    </button>
+  </div>
+  } @else {
+  <div class="pt-form">
+    <p style="margin: 0">
+      Entraste como <strong>{{ m.user.email }}</strong>, pero la invitación es
+      para <strong>{{ inv.email }}</strong>.
+    </p>
+    <button
+      type="button"
+      class="pt-btn pt-btn-secondary pt-btn-lg"
+      (click)="signOut()"
+    >
+      Cerrar sesión y continuar
+    </button>
+  </div>
+  } } @else {
+  <form
+    class="pt-form"
+    [formGroup]="form"
+    (ngSubmit)="createAccount()"
+    novalidate
+  >
+    <div class="pt-field">
+      <label class="pt-label" for="email">Correo</label>
+      <input
+        id="email"
+        class="pt-input"
+        type="email"
+        [value]="inv.email"
+        readonly
+        autocomplete="username"
+      />
+    </div>
+    <div class="pt-field">
+      <label class="pt-label" for="name">Tu nombre</label>
+      <input
+        id="name"
+        class="pt-input"
+        formControlName="name"
+        autocomplete="name"
+        required
+      />
+    </div>
+    <div class="pt-field">
+      <label class="pt-label" for="password">Crea una contraseña</label>
+      <input
+        id="password"
+        class="pt-input"
+        type="password"
+        formControlName="password"
+        autocomplete="new-password"
+        aria-describedby="password-hint"
+        required
+      />
+      <span class="pt-hint" id="password-hint">Al menos 10 caracteres.</span>
+    </div>
+    <button
+      class="pt-btn pt-btn-primary pt-btn-lg"
+      type="submit"
+      [disabled]="busy()"
+    >
+      {{ busy() ? 'Creando tu cuenta…' : 'Crear cuenta y unirme' }}
+    </button>
+  </form>
+  <p class="pt-link-row">
+    ¿Ya tienes cuenta con {{ inv.email }}?
+    <a routerLink="/ingresar" [queryParams]="{ volver: returnUrl() }"
+      >Inicia sesión</a
+    >
+  </p>
+  }
+</pt-auth-layout>
+} }

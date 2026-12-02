@@ -192,8 +192,8 @@
             [attr.aria-describedby]="err('bankCode') ? 'bankCode-error' : null"
           >
             <option value="">Elige un banco</option>
-            @for (b of banks; track b[0]) {
-            <option [value]="b[0]">{{ b[1] }}</option>
+            @for (b of banks; track b.code) {
+            <option [value]="b.code">{{ b.name }}</option>
             }
           </select>
           <pt-icon name="chevronDown" />

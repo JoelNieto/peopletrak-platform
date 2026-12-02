@@ -38,3 +38,13 @@ export const companyGuard: CanActivateFn = async () => {
   const companies = await session.loadCompanies();
   return companies.length > 0 ? true : router.createUrlTree(['/empresa/nueva']);
 };
+
+/** Pages for roles with a given permission; others go to Inicio. */
+export const permissionGuard =
+  (permission: string): CanActivateFn =>
+  () => {
+    const session = inject(SessionStore);
+    return session.can(permission)
+      ? true
+      : inject(Router).createUrlTree(['/inicio']);
+  };

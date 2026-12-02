@@ -140,6 +140,8 @@ export class SignInPage {
 
   /** `?vencida=1` after an expired session. */
   readonly vencida = input<string>();
+  /** `?volver=/invitacion/…`: where to go after signing in (same-site paths only). */
+  readonly volver = input<string>();
   protected readonly step = signal<'password' | 'totp'>('password');
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -162,7 +164,7 @@ export class SignInPage {
       const { email, password } = this.credentials.getRawValue();
       const result = await this.session.signIn(email, password);
       if (result === 'totp') this.step.set('totp');
-      else await this.router.navigateByUrl('/inicio');
+      else await this.router.navigateByUrl(this.next());
     });
   }
 
@@ -174,8 +176,13 @@ export class SignInPage {
     await this.run(async () => {
       const { code, trustDevice } = this.totp.getRawValue();
       await this.session.verifyTotp(code, trustDevice);
-      await this.router.navigateByUrl('/inicio');
+      await this.router.navigateByUrl(this.next());
     });
+  }
+
+  private next(): string {
+    const v = this.volver();
+    return v && /^\/(?!\/)[\w/-]*$/.test(v) ? v : '/inicio';
   }
 
   protected back() {

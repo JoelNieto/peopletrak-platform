@@ -1,0 +1,193 @@
+<nav aria-label="Ruta" class="breadcrumb">
+  <a routerLink="/colaboradores">Colaboradores</a> / Importar
+</nav>
+<header>
+  <h1 class="pt-page-title">Importar desde Excel</h1>
+  <p class="pt-page-subtitle">
+    {{ company()?.legalName }} · trae a tu equipo con sus salarios, cuentas y
+    fechas de ingreso.
+  </p>
+</header>
+
+@if (error()) {
+<div class="pt-alert pt-alert-danger" role="alert">
+  <pt-icon name="warning" />
+  <div><p class="pt-alert-text">{{ error() }}</p></div>
+</div>
+} @if (result(); as r) {
+<section class="pt-card done" aria-live="polite">
+  <span class="pt-empty-icon"><pt-icon name="check" [size]="26" /></span>
+  <h2 class="pt-card-title">
+    Importamos {{ fmtInt(r.imported ?? 0) }} colaboradores
+  </h2>
+  @if (r.errors.length > 0) {
+  <p class="muted">
+    {{ fmtInt(r.errors.length) }} {{ r.errors.length === 1 ? 'fila quedó fuera'
+    : 'filas quedaron fuera' }} por errores. Corrígelas y vuelve a subir el
+    archivo; las ya importadas aparecerán como repetidas y no se duplican.
+  </p>
+  } @if (r.warnings.length > 0) {
+  <p class="muted">
+    {{ fmtInt(r.warnings.length) }} sin cuenta bancaria: los verás en «Datos
+    incompletos».
+  </p>
+  }
+  <div class="pt-form-actions">
+    <button type="button" class="pt-btn pt-btn-secondary" (click)="reset()">
+      Importar otro archivo
+    </button>
+    <a class="pt-btn pt-btn-primary" routerLink="/colaboradores"
+      >Ver colaboradores</a
+    >
+  </div>
+</section>
+} @else {
+<ol class="steps">
+  <li class="pt-card step">
+    <span class="step-number" aria-hidden="true">1</span>
+    <div class="step-body">
+      <h2 class="pt-card-title">Descarga la plantilla</h2>
+      <p class="muted">
+        Llena una fila por colaborador. Las columnas con * son obligatorias;
+        Banco y Tipo de cuenta tienen una lista para elegir.
+      </p>
+    </div>
+    <button
+      type="button"
+      class="pt-btn pt-btn-secondary"
+      (click)="downloadTemplate()"
+      [disabled]="stage() === 'downloading'"
+    >
+      <pt-icon name="download" />{{ stage() === 'downloading' ? 'Descargando…' :
+      'Descargar plantilla' }}
+    </button>
+  </li>
+  <li class="pt-card step">
+    <span class="step-number" aria-hidden="true">2</span>
+    <div class="step-body">
+      <h2 class="pt-card-title">Sube tu archivo</h2>
+      <p class="muted">
+        Excel (.xlsx) o CSV, hasta 1,000 colaboradores. Validamos cada fila
+        antes de guardar nada.
+      </p>
+      <label
+        class="dropzone"
+        [class.dragging]="dragging()"
+        (dragover)="$event.preventDefault(); dragging.set(true)"
+        (dragleave)="dragging.set(false)"
+        (drop)="onDrop($event)"
+      >
+        <input
+          type="file"
+          accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+          (change)="onPick($event)"
+        />
+        <pt-icon name="upload" [size]="24" />
+        @if (stage() === 'checking') {
+        <span><strong>Revisando {{ file()?.name }}…</strong></span>
+        } @else if (file(); as f) {
+        <span
+          ><strong>{{ f.name }}</strong> · elige otro archivo para
+          reemplazarlo</span
+        >
+        } @else {
+        <span><strong>Elige un archivo</strong> o arrástralo aquí</span>
+        }
+      </label>
+    </div>
+  </li>
+</ol>
+
+@if (preview(); as p) {
+<section
+  class="summary"
+  aria-live="polite"
+  aria-label="Resultado de la revisión"
+>
+  <div class="pt-card tile">
+    <span class="tile-label">Listos para importar</span>
+    <span class="tile-value pt-num ok">{{ fmtInt(p.validRows) }}</span>
+    <span class="tile-meta">de {{ fmtInt(p.totalRows) }} filas</span>
+  </div>
+  <div class="pt-card tile">
+    <span class="tile-label">Con errores</span>
+    <span class="tile-value pt-num" [class.bad]="p.errors.length > 0"
+      >{{ fmtInt(p.errors.length) }}</span
+    >
+    <span class="tile-meta">no se importan</span>
+  </div>
+  <div class="pt-card tile">
+    <span class="tile-label">Salario mensual total</span>
+    <span class="tile-value pt-num"
+      >{{ fmtBalboas(p.totalMonthlySalary) }}</span
+    >
+    <span class="tile-meta">de las filas listas</span>
+  </div>
+</section>
+
+@if (p.errors.length > 0) {
+<section class="issues" aria-labelledby="errors-title">
+  <h2 class="section-title" id="errors-title">Filas con errores</h2>
+  <div class="pt-table-wrap">
+    <table class="pt-table">
+      <thead>
+        <tr>
+          <th scope="col" class="pt-col-num">Fila</th>
+          <th scope="col">Colaborador</th>
+          <th scope="col">Columna</th>
+          <th scope="col">Qué corregir</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (e of p.errors; track $index) {
+        <tr>
+          <td class="pt-col-num">{{ e.row }}</td>
+          <td>{{ e.name || '—' }}</td>
+          <td>{{ e.field }}</td>
+          <td class="wrap">{{ e.message }}</td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</section>
+} @if (p.warnings.length > 0) {
+<details class="issues warnings">
+  <summary>
+    {{ fmtInt(p.warnings.length) }} {{ p.warnings.length === 1 ? 'colaborador' :
+    'colaboradores' }} sin cuenta bancaria (se importan igual)
+  </summary>
+  <ul>
+    @for (w of p.warnings; track $index) {
+    <li>Fila {{ w.row }} · {{ w.name }}</li>
+    }
+  </ul>
+</details>
+}
+
+<div class="pt-alert" role="note">
+  <p class="pt-alert-text">
+    @if (p.errors.length > 0 && p.validRows > 0) { Puedes importar los {{
+    fmtInt(p.validRows) }} válidos ahora y corregir los demás después: al volver
+    a subir el archivo, los ya importados no se duplican. } @else if
+    (p.validRows === 0) { Ninguna fila está lista. Corrige el archivo y vuelve a
+    subirlo. } @else { Todo listo. Revisa el total y confirma. }
+  </p>
+</div>
+
+<div class="pt-form-actions">
+  <label class="pt-btn pt-btn-secondary file-btn">
+    Corregir y volver a subir
+    <input type="file" accept=".xlsx,.csv" (change)="onPick($event)" />
+  </label>
+  <button
+    type="button"
+    class="pt-btn pt-btn-primary"
+    [disabled]="!canImport()"
+    (click)="importValid()"
+  >
+    {{ stage() === 'importing' ? 'Importando…' : 'Importar ' +
+    fmtInt(p.validRows) + ' colaboradores' }}
+  </button>
+</div>
+} }

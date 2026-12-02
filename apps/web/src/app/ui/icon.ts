@@ -37,6 +37,7 @@ const ICONS = {
   check: ['M5 12l5 5L20 7'],
   menu: ['M4 6h16M4 12h16M4 18h16'],
   search: ['M16 16l4 4'],
+  download: ['M12 4v12M7 11l5 5 5-5M5 20h14'],
   chevronLeft: ['M15 6l-6 6 6 6'],
   chevronRight: ['M9 6l6 6-6 6'],
   logout: [

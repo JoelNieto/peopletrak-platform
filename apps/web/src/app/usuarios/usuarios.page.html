@@ -1,0 +1,333 @@
+<header class="page-header">
+  <div>
+    <h1 class="pt-page-title">Usuarios y permisos</h1>
+    <p class="pt-page-subtitle">
+      {{ session.membership()?.organizationName }} · quién entra a Peopletrak y
+      qué puede hacer.
+    </p>
+  </div>
+  @if (!inviting()) {
+  <button type="button" class="pt-btn pt-btn-primary" (click)="startInvite()">
+    <pt-icon name="plus" />Invitar usuario
+  </button>
+  }
+</header>
+
+@if (notice(); as n) {
+<div
+  class="pt-alert"
+  [class.pt-alert-success]="n.kind === 'success'"
+  [class.pt-alert-danger]="n.kind === 'danger'"
+  role="status"
+>
+  <p class="pt-alert-text">{{ n.text }}</p>
+</div>
+} @if (created(); as inv) {
+<section class="pt-card created" aria-labelledby="created-title">
+  <h2 class="pt-card-title" id="created-title">
+    Invitación lista para {{ inv.email }}
+  </h2>
+  <p class="muted">
+    Envíale este enlace por correo o WhatsApp. Vence el {{
+    fmtDate(inv.expiresAt) }}. Por seguridad solo lo verás ahora; si lo pierdes,
+    cancela la invitación y crea otra.
+  </p>
+  <div class="link-row">
+    <label class="pt-visually-hidden" for="invite-link"
+      >Enlace de invitación</label
+    >
+    <input
+      id="invite-link"
+      class="pt-input pt-num"
+      readonly
+      [value]="inv.url"
+      (focus)="$any($event.target).select()"
+    />
+    <button type="button" class="pt-btn pt-btn-primary" (click)="copyLink()">
+      {{ copied() ? 'Copiado' : 'Copiar enlace' }}
+    </button>
+  </div>
+  <div class="pt-form-actions">
+    <button
+      type="button"
+      class="pt-btn pt-btn-ghost"
+      (click)="created.set(null)"
+    >
+      Listo
+    </button>
+  </div>
+</section>
+} @if (inviting()) {
+<form
+  class="pt-card pt-form invite-form"
+  [formGroup]="form"
+  (ngSubmit)="invite()"
+  novalidate
+  aria-labelledby="invite-title"
+>
+  <h2 class="pt-card-title" id="invite-title">Invitar usuario</h2>
+  @if (inviteError()) {
+  <div class="pt-alert pt-alert-danger" role="alert">
+    <p class="pt-alert-text">{{ inviteError() }}</p>
+  </div>
+  }
+  <div class="pt-field">
+    <label class="pt-label pt-required" for="invite-email">Correo</label>
+    <input
+      id="invite-email"
+      class="pt-input"
+      type="email"
+      formControlName="email"
+      autocomplete="off"
+      [attr.aria-invalid]="!!inviteFields()['email']"
+      [attr.aria-describedby]="inviteFields()['email'] ? 'email-error' : null"
+    />
+    @if (inviteFields()['email']; as m) {
+    <pt-field-error id="email-error" [message]="m" /> }
+  </div>
+  <fieldset class="pt-fieldset">
+    <legend>Rol</legend>
+    @for (r of roles; track r) {
+    <label class="pt-choice">
+      <input type="radio" formControlName="role" [value]="r" />
+      <span
+        >{{ roleLabels[r] }}<span class="pt-choice-sub"
+          >{{ roleDescriptions[r] }}</span
+        ></span
+      >
+    </label>
+    } @if (inviteFields()['role']; as m) {
+    <pt-field-error id="role-error" [message]="m" /> }
+  </fieldset>
+  @if (role() !== 'admin_org' && companies().length > 1) {
+  <fieldset class="pt-fieldset">
+    <legend>Empresas</legend>
+    <label class="pt-choice"
+      ><input type="checkbox" formControlName="allCompanies" /> Todas, también
+      las que agregues después</label
+    >
+    @if (!allCompanies()) { @for (c of companies(); track c.id) {
+    <label class="pt-choice nested">
+      <input
+        type="checkbox"
+        [checked]="form.controls.companyIds.value.includes(c.id)"
+        (change)="toggleCompany(c.id, $any($event.target).checked)"
+      />
+      {{ c.legalName }}
+    </label>
+    } } @if (inviteFields()['companyIds']; as m) {
+    <pt-field-error id="companies-error" [message]="m" /> }
+  </fieldset>
+  }
+  <div class="pt-form-actions">
+    <button
+      type="button"
+      class="pt-btn pt-btn-secondary"
+      (click)="inviting.set(false)"
+    >
+      Cancelar
+    </button>
+    <button type="submit" class="pt-btn pt-btn-primary" [disabled]="busy()">
+      {{ busy() ? 'Creando…' : 'Crear invitación' }}
+    </button>
+  </div>
+</form>
+}
+
+<section aria-labelledby="members-title" class="section">
+  <h2 class="section-title" id="members-title">Miembros</h2>
+  @if (members.error()) {
+  <div class="pt-alert pt-alert-danger" role="alert">
+    <p class="pt-alert-text">No pudimos cargar los miembros.</p>
+    <button
+      type="button"
+      class="pt-btn pt-btn-secondary pt-btn-sm retry"
+      (click)="members.reload()"
+    >
+      Reintentar
+    </button>
+  </div>
+  } @else if (!members.hasValue()) {
+  <div class="pt-table-wrap" aria-busy="true">
+    <table class="pt-table">
+      <tbody>
+        @for (i of [1, 2]; track i) {
+        <tr>
+          <td>
+            <span
+              class="pt-skeleton pt-skeleton-text"
+              style="width: 200px"
+            ></span>
+          </td>
+          <td>
+            <span
+              class="pt-skeleton pt-skeleton-text"
+              style="width: 120px"
+            ></span>
+          </td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  } @else {
+  <div class="pt-table-wrap">
+    <table class="pt-table">
+      <thead>
+        <tr>
+          <th scope="col">Usuario</th>
+          <th scope="col">Rol</th>
+          <th scope="col">Empresas</th>
+          <th scope="col">Dos pasos</th>
+          <th scope="col"><span class="pt-visually-hidden">Acciones</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (m of members.value().data; track m.userId) {
+        <tr>
+          <td>
+            <strong>{{ m.name }}</strong>@if (isSelf(m)) {
+            <span class="you">(tú)</span> }<span class="pt-cell-sub"
+              >{{ m.email }}</span
+            >
+          </td>
+          <td>
+            <span class="pt-select-wrap role-select">
+              <label class="pt-visually-hidden" [for]="'role-' + m.userId"
+                >Rol de {{ m.name }}</label
+              >
+              <select
+                #sel
+                class="pt-select"
+                [id]="'role-' + m.userId"
+                (change)="changeRole(m, $any(sel.value), sel)"
+              >
+                @for (r of roles; track r) {
+                <option [value]="r" [selected]="r === m.role">
+                  {{ roleLabels[r] }}
+                </option>
+                }
+              </select>
+              <pt-icon name="chevronDown" />
+            </span>
+          </td>
+          <td>{{ companyNames(m.companyIds) }}</td>
+          <td>
+            @if (m.twoFactorEnabled) {
+            <span class="pt-badge pt-badge-success">Activa</span> } @else if
+            (m.role === 'admin_org') {
+            <span class="pt-badge pt-badge-warning">Pendiente</span> } @else {
+            <span class="pt-badge">No activa</span> }
+          </td>
+          <td class="actions">
+            @if (!isSelf(m)) {
+            <button
+              type="button"
+              class="pt-btn pt-btn-ghost pt-btn-sm danger"
+              (click)="askRemove(m)"
+            >
+              Quitar acceso
+            </button>
+            }
+          </td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  }
+</section>
+
+<section aria-labelledby="inv-title" class="section">
+  <h2 class="section-title" id="inv-title">Invitaciones</h2>
+  @if (invitations.hasValue() && pending().length === 0 && past().length === 0)
+  {
+  <p class="muted">
+    Aún no has invitado a nadie. Invita a quien lleva la planilla o a tu
+    contador.
+  </p>
+  } @if (pending().length > 0 || past().length > 0) {
+  <div class="pt-table-wrap">
+    <table class="pt-table">
+      <thead>
+        <tr>
+          <th scope="col">Correo</th>
+          <th scope="col">Rol</th>
+          <th scope="col">Estado</th>
+          <th scope="col">Vence</th>
+          <th scope="col"><span class="pt-visually-hidden">Acciones</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (inv of pending().concat(past()); track inv.id) {
+        <tr>
+          <td>
+            {{ inv.email }}<span class="pt-cell-sub"
+              >Invitó {{ inv.invitedBy }}</span
+            >
+          </td>
+          <td>{{ roleLabels[inv.role] }}</td>
+          <td>
+            <span
+              class="pt-badge"
+              [class]="'pt-badge ' + statusBadge[inv.status]"
+              >{{ inv.status | titlecase }}</span
+            >
+          </td>
+          <td class="pt-num">
+            {{ inv.status === 'pendiente' ? fmtDate(inv.expiresAt) : '—' }}
+          </td>
+          <td class="actions">
+            @if (inv.status === 'pendiente') {
+            <button
+              type="button"
+              class="pt-btn pt-btn-ghost pt-btn-sm"
+              (click)="revoke(inv)"
+            >
+              Cancelar
+            </button>
+            }
+          </td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  }
+</section>
+
+<dialog
+  #removeDialog
+  class="pt-dialog"
+  aria-labelledby="remove-title"
+  (close)="toRemove.set(null)"
+>
+  @if (toRemove(); as m) {
+  <div class="pt-dialog-header">
+    <h2 class="pt-dialog-title" id="remove-title">
+      ¿Quitar el acceso de {{ m.name }}?
+    </h2>
+  </div>
+  <p class="pt-dialog-body">
+    Dejará de entrar a {{ session.membership()?.organizationName }} de
+    inmediato. Su historial en la bitácora se conserva. Puedes invitarle de
+    nuevo cuando quieras.
+  </p>
+  <div class="pt-dialog-footer">
+    <button
+      type="button"
+      class="pt-btn pt-btn-secondary"
+      (click)="closeRemove()"
+    >
+      Cancelar
+    </button>
+    <button
+      type="button"
+      class="pt-btn pt-btn-danger"
+      (click)="confirmRemove()"
+    >
+      Quitar acceso
+    </button>
+  </div>
+  }
+</dialog>

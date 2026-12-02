@@ -79,3 +79,7 @@
   pointer-events: none;
   color: var(--ink-muted);
 }
+.pt-input[readonly] {
+  background: var(--surface-sunken);
+  color: var(--ink-muted);
+}

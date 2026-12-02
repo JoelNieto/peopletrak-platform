@@ -123,6 +123,24 @@ export class SessionStore {
     await this.createOrganization(input.organizationName);
   }
 
+  /** Account only (invited users join an existing organization instead). */
+  async signUpAccount(input: {
+    name: string;
+    email: string;
+    password: string;
+  }) {
+    const { error } = await this.auth.signUp.email(input);
+    if (error) throw authError(error);
+  }
+
+  async acceptInvitation(token: string): Promise<void> {
+    await this.request(() =>
+      firstValueFrom(this.http.post('/api/v1/invitations/accept', { token })),
+    );
+    await this.loadMe(true);
+    this._companies.set(null);
+  }
+
   async createOrganization(name: string): Promise<void> {
     await this.request(() =>
       firstValueFrom(this.http.post('/api/v1/organizations', { name })),

@@ -8,9 +8,14 @@
     </p>
   </div>
   @if (canManage()) {
-  <a class="pt-btn pt-btn-primary" routerLink="/colaboradores/nuevo">
-    <pt-icon name="plus" />Agregar colaborador
-  </a>
+  <div class="header-actions">
+    <a class="pt-btn pt-btn-secondary" routerLink="/colaboradores/importar">
+      <pt-icon name="upload" />Importar Excel
+    </a>
+    <a class="pt-btn pt-btn-primary" routerLink="/colaboradores/nuevo">
+      <pt-icon name="plus" />Agregar colaborador
+    </a>
+  </div>
   }
 </header>
 
@@ -145,9 +150,14 @@
       text="Agrega a tu equipo con su salario, cuenta bancaria y fecha de ingreso para calcular la primera planilla."
     >
       @if (canManage()) {
-      <a class="pt-btn pt-btn-primary" routerLink="/colaboradores/nuevo"
-        >Agregar colaborador</a
-      >
+      <div class="header-actions">
+        <a class="pt-btn pt-btn-secondary" routerLink="/colaboradores/importar"
+          >Importar Excel</a
+        >
+        <a class="pt-btn pt-btn-primary" routerLink="/colaboradores/nuevo"
+          >Agregar uno</a
+        >
+      </div>
       }
     </pt-empty-state>
     } @else {

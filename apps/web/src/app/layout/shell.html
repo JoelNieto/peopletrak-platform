@@ -48,7 +48,7 @@
     </a>
     }
     <div class="pt-sidenav-label">Empresa</div>
-    @for (item of company; track item.path) {
+    @for (item of company(); track item.path) {
     <a
       class="pt-navlink"
       [routerLink]="item.path"

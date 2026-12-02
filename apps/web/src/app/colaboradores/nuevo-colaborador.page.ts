@@ -11,21 +11,11 @@ import {
   Validators,
 } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { BANKS } from '@peopletrak/catalogs';
 import { firstValueFrom } from 'rxjs';
 import { SessionStore, toUserFacing } from '../core/session.store';
 import { FieldError } from '../ui/field-error';
 import { Icon } from '../ui/icon';
-
-const BANKS = [
-  ['BANCO_GENERAL', 'Banco General'],
-  ['BANISTMO', 'Banistmo'],
-  ['BAC', 'BAC Credomatic'],
-  ['BANCO_NACIONAL', 'Banco Nacional de Panamá'],
-  ['CAJA_AHORROS', 'Caja de Ahorros'],
-  ['GLOBAL_BANK', 'Global Bank'],
-  ['MULTIBANK', 'Multibank'],
-  ['CREDICORP', 'Credicorp Bank'],
-] as const;
 
 @Component({
   selector: 'pt-nuevo-colaborador',

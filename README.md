@@ -58,6 +58,11 @@ pnpm build
 - **RBAC por acción** (`colaboradores.ver`, `planilla.aprobar`…) en `apps/api/src/auth/permissions.ts`, verificado en cada endpoint por un guard global. La organización activa viaja en `X-Organization-Id`.
 - **Datos sensibles**: cédula y cuenta bancaria cifradas con AES-256-GCM (`PEOPLETRAK_DATA_KEY`), con hash con clave para detectar duplicados y solo los últimos 4 dígitos en listados.
 
+### Invitaciones e importación
+
+- **Invitaciones**: en _Usuarios y permisos_ un administrador invita por correo con un rol y, para RR. HH. o Consulta, las empresas que puede ver. La web muestra un enlace de un solo uso (vence en 7 días) para enviarlo; quien lo abre crea su cuenta con ese correo y entra directo. Siempre queda al menos un administrador.
+- **Importar desde Excel**: en _Colaboradores › Importar Excel_ se descarga la plantilla (.xlsx con listas para banco y tipo de cuenta), se sube el archivo (.xlsx o CSV) y Peopletrak valida cada fila con las mismas reglas que el alta individual, antes de guardar nada. Se importan las filas válidas en una sola transacción; volver a subir el archivo no duplica a nadie.
+
 ### Base de datos
 
 Las migraciones crean los roles `peopletrak_app` (sin `BYPASSRLS`) y

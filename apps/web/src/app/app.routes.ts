@@ -3,6 +3,7 @@ import {
   appGuard,
   companyGuard,
   guestGuard,
+  permissionGuard,
   signedInGuard,
 } from './core/guards';
 import { Shell } from './layout/shell';
@@ -53,6 +54,12 @@ export const appRoutes: Route[] = [
       import('./auth/mfa-setup.page').then((m) => m.MfaSetupPage),
   },
   {
+    path: 'invitacion/:token',
+    title: 'Invitación · Peopletrak',
+    loadComponent: () =>
+      import('./invitacion/invitacion.page').then((m) => m.InvitacionPage),
+  },
+  {
     path: '',
     component: Shell,
     canActivate: [appGuard],
@@ -79,6 +86,13 @@ export const appRoutes: Route[] = [
           import('./colaboradores/colaboradores.page').then(
             (m) => m.ColaboradoresPage,
           ),
+      },
+      {
+        path: 'colaboradores/importar',
+        title: 'Importar colaboradores · Peopletrak',
+        canActivate: [companyGuard],
+        loadComponent: () =>
+          import('./colaboradores/importar.page').then((m) => m.ImportarPage),
       },
       {
         path: 'colaboradores/nuevo',
@@ -120,14 +134,18 @@ export const appRoutes: Route[] = [
         emptyTitle: 'Aún no hay reportes',
         emptyText: 'Los reportes se generan a partir de planillas aprobadas.',
       }),
-      section('configuracion', {
-        title: 'Configuración',
-        subtitle: 'Empresa, usuarios y permisos.',
-        icon: 'settings',
-        emptyTitle: 'Usuarios y permisos',
-        emptyText:
-          'Invitar usuarios y asignar roles llega en la siguiente iteración.',
-      }),
+      {
+        path: 'configuracion',
+        pathMatch: 'full',
+        redirectTo: 'configuracion/usuarios',
+      },
+      {
+        path: 'configuracion/usuarios',
+        title: 'Usuarios y permisos · Peopletrak',
+        canActivate: [permissionGuard('usuarios.gestionar')],
+        loadComponent: () =>
+          import('./usuarios/usuarios.page').then((m) => m.UsuariosPage),
+      },
       { path: '**', redirectTo: 'inicio' },
     ],
   },

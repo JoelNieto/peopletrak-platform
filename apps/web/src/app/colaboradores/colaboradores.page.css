@@ -42,3 +42,10 @@
   margin-left: auto;
   align-self: center;
 }
+
+.header-actions {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  justify-content: center;
+}

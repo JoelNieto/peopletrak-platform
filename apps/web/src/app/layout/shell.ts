@@ -61,10 +61,18 @@ export class Shell {
     { path: '/vacaciones', label: 'Vacaciones y ausencias', icon: 'calendar' },
     { path: '/liquidaciones', label: 'Liquidaciones', icon: 'scale' },
   ];
-  protected readonly company: NavItem[] = [
+  protected readonly company = computed<NavItem[]>(() => [
     { path: '/reportes', label: 'Reportes', icon: 'file' },
-    { path: '/configuracion', label: 'Configuración', icon: 'settings' },
-  ];
+    ...(this.session.can('usuarios.gestionar')
+      ? [
+          {
+            path: '/configuracion',
+            label: 'Usuarios y permisos',
+            icon: 'settings' as IconName,
+          },
+        ]
+      : []),
+  ]);
 
   constructor() {
     void this.session.loadCompanies().catch(() => undefined);

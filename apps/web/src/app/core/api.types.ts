@@ -65,3 +65,60 @@ export const ROLE_LABELS: Record<Role, string> = {
   rrhh: 'RR. HH. / Planilla',
   consulta: 'Consulta',
 };
+
+export interface Member {
+  userId: string;
+  name: string;
+  email: string;
+  role: Role;
+  companyIds: string[] | null;
+  twoFactorEnabled: boolean;
+  since: string;
+}
+
+export type InvitationStatus =
+  'pendiente' | 'aceptada' | 'vencida' | 'revocada';
+
+export interface Invitation {
+  id: string;
+  email: string;
+  role: Role;
+  companyIds: string[] | null;
+  status: InvitationStatus;
+  expiresAt: string;
+  createdAt: string;
+  invitedBy: string;
+  /** Only present right after creating it. */
+  url?: string;
+}
+
+export interface InvitationPreview {
+  organizationName: string;
+  email: string;
+  role: Role;
+  invitedBy: string;
+  status: InvitationStatus;
+}
+
+export interface ImportIssue {
+  row: number;
+  name: string;
+  field: string;
+  message: string;
+}
+
+export interface ImportPreview {
+  totalRows: number;
+  validRows: number;
+  errors: ImportIssue[];
+  warnings: ImportIssue[];
+  totalMonthlySalary: string;
+  imported?: number;
+}
+
+export const ROLE_DESCRIPTIONS: Record<Role, string> = {
+  admin_org:
+    'Todo, incluidos usuarios y la aprobación de planillas. Requiere verificación en dos pasos.',
+  rrhh: 'Colaboradores, vacaciones y ausencias; prepara planillas y liquidaciones.',
+  consulta: 'Ve y descarga reportes y comprobantes. No hace cambios.',
+};
