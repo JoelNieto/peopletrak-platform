@@ -18,10 +18,9 @@
 }
 
 .company-switcher {
+  position: relative;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
+  flex-direction: column;
   margin: 0 4px var(--space-3);
   padding: 10px 12px;
   border: 1px solid rgba(255, 255, 255, 0.18);
@@ -36,6 +35,62 @@
   color: var(--petrol-100);
   font-size: 11px;
   line-height: 16px;
+}
+.company-switcher > pt-icon {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  pointer-events: none;
+}
+.company-select {
+  appearance: none;
+  width: 100%;
+  padding: 0 24px 0 0;
+  border: 0;
+  background: transparent;
+  color: #ffffff;
+  font: 500 13px/18px var(--font-sans);
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+.company-select option {
+  color: var(--ink);
+  background: var(--surface-raised);
+}
+.company-select:focus-visible,
+.company-empty:focus-visible {
+  outline: 2px solid var(--teal-300);
+  outline-offset: 2px;
+}
+.company-empty {
+  color: #ffffff;
+  font-weight: 600;
+}
+.user-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--primary-soft);
+  color: var(--on-primary-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 600 13px/1 var(--font-sans);
+}
+.user-text {
+  font: 500 14px/18px var(--font-sans);
+  color: var(--ink);
+}
+.user-role {
+  display: block;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-muted);
 }
 
 .content {
@@ -118,6 +173,9 @@ main {
   }
   .topbar {
     padding: var(--space-4) var(--space-4) 0;
+  }
+  .user-text {
+    display: none;
   }
   main {
     padding: var(--space-4) var(--space-4) var(--space-10);

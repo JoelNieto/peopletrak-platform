@@ -14,13 +14,28 @@
         height="28"
       />Peopletrak
     </a>
-    <button type="button" class="company-switcher" disabled>
-      <span>
-        <span class="company-switcher-label">Empresa</span>
-        Sin empresas todavía
-      </span>
+    <div class="company-switcher">
+      @if (companies().length > 0) {
+      <label class="company-switcher-label" for="empresa-activa">Empresa</label>
+      <select
+        id="empresa-activa"
+        class="company-select"
+        (change)="selectCompany($any($event.target).value)"
+      >
+        @for (c of companies(); track c.id) {
+        <option [value]="c.id" [selected]="c.id === activeCompany()?.id">
+          {{ c.legalName }}
+        </option>
+        }
+      </select>
       <pt-icon name="chevronDown" />
-    </button>
+      } @else {
+      <span class="company-switcher-label">Empresa</span>
+      <a class="company-empty" routerLink="/empresa/nueva"
+        >Configura tu empresa</a
+      >
+      }
+    </div>
     @for (item of main; track item.path) {
     <a
       class="pt-navlink"
@@ -75,8 +90,25 @@
         />Peopletrak
       </span>
       <span class="spacer"></span>
-      <button type="button" class="pt-icon-btn" aria-label="Notificaciones">
-        <pt-icon name="bell" />
+      @if (me(); as m) {
+      <div class="user-chip">
+        <span class="avatar" aria-hidden="true">{{ initials() }}</span>
+        <span class="user-text">
+          {{ m.user.name }}
+          <span class="user-role"
+            >{{ roleLabel() }} · {{ membership()?.organizationName }}</span
+          >
+        </span>
+      </div>
+      }
+      <button
+        type="button"
+        class="pt-icon-btn"
+        aria-label="Cerrar sesión"
+        title="Cerrar sesión"
+        (click)="signOut()"
+      >
+        <pt-icon name="logout" />
       </button>
     </header>
     <main id="contenido" tabindex="-1">

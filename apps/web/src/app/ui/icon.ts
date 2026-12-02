@@ -36,6 +36,17 @@ const ICONS = {
   warning: ['M12 4l9 16H3z', 'M12 10v4M12 17h.01'],
   check: ['M5 12l5 5L20 7'],
   menu: ['M4 6h16M4 12h16M4 18h16'],
+  search: ['M16 16l4 4'],
+  chevronLeft: ['M15 6l-6 6 6 6'],
+  chevronRight: ['M9 6l6 6-6 6'],
+  logout: [
+    'M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3',
+    'M10 17l-5-5 5-5M5 12h11',
+  ],
+  shield: [
+    'M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z',
+    'M9 12l2 2 4-4',
+  ],
 } as const satisfies Record<string, readonly string[]>;
 
 /** Extra shapes that are not plain paths. */
@@ -52,6 +63,7 @@ const SHAPES: Partial<
   payroll: { rects: [[3, 6, 18, 12, 2]], circles: [[12, 12, 2.5]] },
   calendar: { rects: [[4, 5, 16, 15, 2]] },
   settings: { circles: [[12, 12, 3]] },
+  search: { circles: [[11, 11, 6.5]] },
 };
 
 export type IconName = keyof typeof ICONS;

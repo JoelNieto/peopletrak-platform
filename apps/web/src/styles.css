@@ -1,6 +1,7 @@
 /* Peopletrak design system: tokens (generated) + pt-* component classes. */
 @import './styles/tokens.css';
 @import './styles/components.css';
+@import './styles/forms.css';
 
 *,
 *::before,

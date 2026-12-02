@@ -20,7 +20,8 @@
             "input": "apps/web/public"
           }
         ],
-        "styles": ["apps/web/src/styles.css"]
+        "styles": ["apps/web/src/styles.css"],
+        "allowedCommonJsDependencies": ["qrcode"]
       },
       "configurations": {
         "production": {
@@ -63,8 +64,7 @@
         "development": {
           "buildTarget": "web:build:development"
         }
-      },
-      "dependsOn": ["api:serve"]
+      }
     },
     "serve-static": {
       "continuous": true,

@@ -122,9 +122,10 @@ export class EmployeesService {
       }
       const where = and(...filters);
 
+      // Qualified explicitly: drizzle renders columns unqualified in single-table selects.
       const salary = sql<string | null>`(
         select h.monthly_salary from ${employeeSalaryHistory} h
-        where h.employee_id = ${employees.id} and h.valid_from <= ${today}
+        where h.employee_id = "employees"."id" and h.valid_from <= ${today}
         order by h.valid_from desc limit 1)`;
 
       const [rows, [{ total }], countRows, departmentRows] = await Promise.all([

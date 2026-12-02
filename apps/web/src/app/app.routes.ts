@@ -1,4 +1,10 @@
 import type { Route } from '@angular/router';
+import {
+  appGuard,
+  companyGuard,
+  guestGuard,
+  signedInGuard,
+} from './core/guards';
 import { Shell } from './layout/shell';
 
 const section = (
@@ -19,8 +25,37 @@ const section = (
 
 export const appRoutes: Route[] = [
   {
+    path: 'ingresar',
+    title: 'Inicia sesión · Peopletrak',
+    canActivate: [guestGuard],
+    loadComponent: () =>
+      import('./auth/sign-in.page').then((m) => m.SignInPage),
+  },
+  {
+    path: 'registro',
+    title: 'Crea tu cuenta · Peopletrak',
+    canActivate: [guestGuard],
+    loadComponent: () =>
+      import('./auth/sign-up.page').then((m) => m.SignUpPage),
+  },
+  {
+    path: 'registro/organizacion',
+    title: 'Crea tu organización · Peopletrak',
+    canActivate: [signedInGuard],
+    loadComponent: () =>
+      import('./auth/organization.page').then((m) => m.OrganizationPage),
+  },
+  {
+    path: 'seguridad/doble-factor',
+    title: 'Verificación en dos pasos · Peopletrak',
+    canActivate: [signedInGuard],
+    loadComponent: () =>
+      import('./auth/mfa-setup.page').then((m) => m.MfaSetupPage),
+  },
+  {
     path: '',
     component: Shell,
+    canActivate: [appGuard],
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'inicio' },
       {
@@ -28,14 +63,32 @@ export const appRoutes: Route[] = [
         title: 'Inicio · Peopletrak',
         loadComponent: () => import('./pages/home').then((m) => m.Home),
       },
-      section('colaboradores', {
-        title: 'Colaboradores',
-        subtitle: 'Alta, expediente e historial de salario.',
-        icon: 'users',
-        emptyTitle: 'Aún no hay colaboradores',
-        emptyText:
-          'Agrégalos uno a uno o impórtalos desde Excel con validación por fila.',
-      }),
+      {
+        path: 'empresa/nueva',
+        title: 'Configura tu empresa · Peopletrak',
+        loadComponent: () =>
+          import('./empresa/nueva-empresa.page').then(
+            (m) => m.NuevaEmpresaPage,
+          ),
+      },
+      {
+        path: 'colaboradores',
+        title: 'Colaboradores · Peopletrak',
+        canActivate: [companyGuard],
+        loadComponent: () =>
+          import('./colaboradores/colaboradores.page').then(
+            (m) => m.ColaboradoresPage,
+          ),
+      },
+      {
+        path: 'colaboradores/nuevo',
+        title: 'Agregar colaborador · Peopletrak',
+        canActivate: [companyGuard],
+        loadComponent: () =>
+          import('./colaboradores/nuevo-colaborador.page').then(
+            (m) => m.NuevoColaboradorPage,
+          ),
+      },
       section('planillas', {
         title: 'Planillas',
         subtitle: 'Quincenal, mensual y décimo tercer mes.',
@@ -71,9 +124,9 @@ export const appRoutes: Route[] = [
         title: 'Configuración',
         subtitle: 'Empresa, usuarios y permisos.',
         icon: 'settings',
-        emptyTitle: 'Configura tu empresa',
+        emptyTitle: 'Usuarios y permisos',
         emptyText:
-          'El asistente de configuración llega en la siguiente iteración.',
+          'Invitar usuarios y asignar roles llega en la siguiente iteración.',
       }),
       { path: '**', redirectTo: 'inicio' },
     ],

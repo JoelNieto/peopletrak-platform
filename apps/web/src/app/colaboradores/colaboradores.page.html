@@ -1,0 +1,267 @@
+<header class="page-header">
+  <div>
+    <h1 class="pt-page-title">Colaboradores</h1>
+    <p class="pt-page-subtitle">
+      @if (meta(); as m) {
+      <span class="pt-num">{{ fmtInt(m.counts.activos) }}</span> activos · } {{
+      company()?.legalName }}
+    </p>
+  </div>
+  @if (canManage()) {
+  <a class="pt-btn pt-btn-primary" routerLink="/colaboradores/nuevo">
+    <pt-icon name="plus" />Agregar colaborador
+  </a>
+  }
+</header>
+
+<div class="pt-tabs" role="tablist" aria-label="Estado">
+  @for (tab of tabs; track tab.id; let i = $index) {
+  <button
+    type="button"
+    class="pt-tab"
+    role="tab"
+    [attr.aria-selected]="status() === tab.id"
+    [attr.tabindex]="status() === tab.id ? 0 : -1"
+    aria-controls="colaboradores-panel"
+    (click)="setTab(tab.id)"
+    (keydown)="onTabKey($event, i)"
+  >
+    {{ tab.label }} @if (meta(); as m) {
+    <span class="pt-tab-count">{{ fmtInt(m.counts[tab.id]) }}</span>
+    }
+  </button>
+  }
+</div>
+
+<div id="colaboradores-panel" role="tabpanel" class="panel">
+  <div class="filters">
+    <div class="pt-field search">
+      <label class="pt-label" for="q">Buscar</label>
+      <span class="pt-select-wrap">
+        <input
+          id="q"
+          class="pt-input"
+          type="search"
+          placeholder="Nombre, cédula o cargo"
+          [value]="search()"
+          (input)="search.set($any($event.target).value)"
+        />
+        <span class="search-icon"><pt-icon name="search" /></span>
+      </span>
+    </div>
+    <div class="pt-field">
+      <label class="pt-label" for="dep">Departamento</label>
+      <span class="pt-select-wrap">
+        <select
+          id="dep"
+          class="pt-select"
+          [value]="departamento() ?? ''"
+          (change)="setDepartment($any($event.target).value)"
+        >
+          <option value="">Todos</option>
+          @for (d of meta()?.departments ?? []; track d) {
+          <option [value]="d" [selected]="d === departamento()">{{ d }}</option>
+          }
+        </select>
+        <pt-icon name="chevronDown" />
+      </span>
+    </div>
+  </div>
+
+  @if (employees.error()) {
+  <div class="pt-alert pt-alert-danger" role="alert">
+    <pt-icon name="warning" />
+    <div>
+      <p class="pt-alert-title">No pudimos cargar los colaboradores</p>
+      <p class="pt-alert-text">Revisa tu conexión e inténtalo de nuevo.</p>
+    </div>
+    <button
+      type="button"
+      class="pt-btn pt-btn-secondary pt-btn-sm retry"
+      (click)="employees.reload()"
+    >
+      Reintentar
+    </button>
+  </div>
+  } @else if (employees.isLoading() && !employees.hasValue()) {
+  <div
+    class="pt-table-wrap"
+    aria-busy="true"
+    aria-label="Cargando colaboradores"
+  >
+    <table class="pt-table">
+      <tbody>
+        @for (i of [1, 2, 3, 4, 5, 6]; track i) {
+        <tr>
+          <td>
+            <span
+              class="pt-skeleton pt-skeleton-text"
+              style="width: 180px"
+            ></span>
+          </td>
+          <td>
+            <span
+              class="pt-skeleton pt-skeleton-text"
+              style="width: 140px"
+            ></span>
+          </td>
+          <td>
+            <span
+              class="pt-skeleton pt-skeleton-text"
+              style="width: 90px"
+            ></span>
+          </td>
+          <td>
+            <span
+              class="pt-skeleton pt-skeleton-text"
+              style="width: 90px; margin-left: auto"
+            ></span>
+          </td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  } @else if (rows().length === 0) {
+  <section class="pt-card">
+    @if (filtered()) {
+    <pt-empty-state
+      icon="search"
+      title="Ningún colaborador coincide"
+      text="Prueba con otro nombre o cédula, o quita el filtro de departamento."
+    >
+      <button
+        type="button"
+        class="pt-btn pt-btn-secondary"
+        (click)="clearFilters()"
+      >
+        Limpiar filtros
+      </button>
+    </pt-empty-state>
+    } @else if ((meta()?.counts?.todos ?? 0) === 0) {
+    <pt-empty-state
+      icon="users"
+      title="Aún no hay colaboradores"
+      text="Agrega a tu equipo con su salario, cuenta bancaria y fecha de ingreso para calcular la primera planilla."
+    >
+      @if (canManage()) {
+      <a class="pt-btn pt-btn-primary" routerLink="/colaboradores/nuevo"
+        >Agregar colaborador</a
+      >
+      }
+    </pt-empty-state>
+    } @else {
+    <pt-empty-state
+      icon="check"
+      title="Nada en esta pestaña"
+      text="No hay colaboradores con este estado."
+    />
+    }
+  </section>
+  } @else {
+  <div class="pt-table-wrap" [attr.aria-busy]="employees.isLoading()">
+    <table class="pt-table">
+      <caption class="pt-visually-hidden">
+        Colaboradores de {{ company()?.legalName }}
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col">Colaborador</th>
+          <th scope="col">Cargo</th>
+          <th scope="col">Ingreso</th>
+          @if (showSalary()) {
+          <th scope="col" class="pt-col-num">Salario mensual</th>
+          }
+          <th scope="col">Estado</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (e of rows(); track e.id) {
+        <tr>
+          <td>
+            <strong>{{ e.firstName }} {{ e.lastName }}</strong>
+            <span class="pt-cell-sub pt-num">
+              <span class="pt-visually-hidden"
+                >{{ e.idDocumentType === 'cedula' ? 'Cédula terminada en' :
+                'Pasaporte terminado en' }}</span
+              >
+              {{ e.idDocument }}
+            </span>
+          </td>
+          <td>
+            {{ e.position }} @if (e.department) {
+            <span class="pt-cell-sub">{{ e.department }}</span>
+            }
+          </td>
+          <td class="pt-num">{{ fmtDate(e.hireDate) }}</td>
+          @if (showSalary()) {
+          <td class="pt-col-num">
+            {{ e.monthlySalary ? fmtBalboas(e.monthlySalary) : '—' }}
+          </td>
+          }
+          <td>
+            @if (e.status === 'inactivo') {
+            <span class="pt-badge">Inactivo</span>
+            } @else if (!e.hasBankAccount) {
+            <span class="pt-badge pt-badge-warning">Sin cuenta bancaria</span>
+            } @else {
+            <span class="pt-badge pt-badge-success">Activo</span>
+            }
+          </td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  @if (range(); as r) {
+  <nav class="pt-pagination" aria-label="Paginación">
+    <span
+      ><span class="pt-num">{{ fmtInt(r.from) }}–{{ fmtInt(r.to) }}</span> de
+      <span class="pt-num">{{ fmtInt(r.total) }}</span> colaboradores</span
+    >
+    @if (lastPage() > 1) {
+    <ul class="pt-pages">
+      <li>
+        <button
+          type="button"
+          class="pt-page"
+          aria-label="Página anterior"
+          [disabled]="pagina() === 1"
+          (click)="goTo(pagina() - 1)"
+        >
+          <pt-icon name="chevronLeft" />
+        </button>
+      </li>
+      @for (p of pages(); track $index) {
+      <li>
+        @if (p === null) {
+        <span class="pt-page" aria-hidden="true">…</span>
+        } @else {
+        <button
+          type="button"
+          class="pt-page"
+          [attr.aria-current]="p === pagina() ? 'page' : null"
+          (click)="goTo(p)"
+        >
+          {{ p }}
+        </button>
+        }
+      </li>
+      }
+      <li>
+        <button
+          type="button"
+          class="pt-page"
+          aria-label="Página siguiente"
+          [disabled]="pagina() === lastPage()"
+          (click)="goTo(pagina() + 1)"
+        >
+          <pt-icon name="chevronRight" />
+        </button>
+      </li>
+    </ul>
+    }
+  </nav>
+  } }
+</div>

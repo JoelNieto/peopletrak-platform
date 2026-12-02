@@ -1,5 +1,13 @@
 import { z } from 'zod';
 
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .transform((v) => (v ? v : undefined));
+
 export const createCompanySchema = z.object({
   legalName: z.string().trim().min(2, 'Escribe la razón social.').max(160),
   ruc: z
@@ -21,15 +29,15 @@ export const createCompanySchema = z.object({
       /^[0-9-]{5,20}$/,
       'Usa solo números y guiones, por ejemplo 87-654-3210.',
     ),
-  economicActivity: z.string().trim().max(120).optional(),
+  economicActivity: optionalText(120),
   riskRate: z
     .string()
     .trim()
     .regex(/^\d{1,2}(\.\d{1,2})?$/, 'Escribe el porcentaje, por ejemplo 0.98.')
     .refine((v) => Number(v) <= 10, 'La tasa no puede pasar de 10%.'),
   payFrequency: z.enum(['quincenal', 'mensual']),
-  address: z.string().trim().max(240).optional(),
-  phone: z.string().trim().max(40).optional(),
+  address: optionalText(240),
+  phone: optionalText(40),
   contactEmail: z
     .email('Escribe un correo válido.')
     .optional()

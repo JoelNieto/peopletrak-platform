@@ -15,7 +15,7 @@ Monorepo Nx con pnpm.
 | Proyecto         | Ruta                      | Qué es                                                                                                                                                                                                     |
 | ---------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `web`            | `apps/web`                | Angular 22 (standalone, zoneless). Shell con SideNav y las secciones del MVP, sobre el sistema de diseño Peopletrak (`pt-*`).                                                                              |
-| `api`            | `apps/api`                | NestJS 12. REST bajo `/api/v1` con envelope `{ data, meta? }`. Por ahora: `health` y vistas previas de cálculo (`POST /payroll/preview/regular`, `/payroll/preview/decimo`).                               |
+| `api`            | `apps/api`                | NestJS 12. REST bajo `/api/v1` con envelope `{ data, meta? }`; Better Auth bajo `/api/auth`. Sesión, organización, empresas, colaboradores y vistas previas de cálculo.                                    |
 | `payroll-engine` | `packages/payroll-engine` | Motor de cálculo puro, sin dependencias: aritmética decimal exacta (bigint), tablas legales versionadas, planilla regular, décimo y horas extra. Cada línea guarda base, tasa, fórmula y versión de tabla. |
 | `db`             | `packages/db`             | Esquema Drizzle para PostgreSQL, migraciones, Row-Level Security por `organization_id`, planillas inmutables al aprobarse y bitácora de auditoría de solo inserción.                                       |
 
@@ -27,11 +27,17 @@ Requisitos: Node 22+, pnpm 10, PostgreSQL 16.
 pnpm install
 ```
 
+Crea la base y el usuario de la API (una sola vez; ver [Base de datos](#base-de-datos)), copia `apps/api/.env.example` a `apps/api/.env` y completa los secretos:
+
+```bash
+openssl rand -base64 32
+```
+
 ```bash
 pnpm start
 ```
 
-Levanta `web` en http://localhost:4200 y `api` en http://localhost:3000 (el dev server redirige `/api`).
+Levanta `web` en http://localhost:4200 y `api` en http://localhost:3000 (el dev server redirige `/api`). Entra a http://localhost:4200/registro para crear la primera cuenta.
 
 ```bash
 pnpm test
@@ -45,6 +51,13 @@ pnpm lint
 pnpm build
 ```
 
+### Autenticación y permisos
+
+- **Better Auth** con correo y contraseña. La sesión viaja como `Authorization: Bearer` (plugin `bearer`); vive en la base, vence a las 12 h y se revoca al cerrar sesión.
+- **Verificación en dos pasos (TOTP)** obligatoria para el rol Administrador: la API responde `403 MFA_REQUIRED` hasta que la active, y la web lo lleva a `/seguridad/doble-factor`.
+- **RBAC por acción** (`colaboradores.ver`, `planilla.aprobar`…) en `apps/api/src/auth/permissions.ts`, verificado en cada endpoint por un guard global. La organización activa viaja en `X-Organization-Id`.
+- **Datos sensibles**: cédula y cuenta bancaria cifradas con AES-256-GCM (`PEOPLETRAK_DATA_KEY`), con hash con clave para detectar duplicados y solo los últimos 4 dígitos en listados.
+
 ### Base de datos
 
 Las migraciones crean los roles `peopletrak_app` (sin `BYPASSRLS`) y
@@ -55,11 +68,17 @@ Las migraciones crean los roles `peopletrak_app` (sin `BYPASSRLS`) y
 DATABASE_URL=postgres://postgres:postgres@localhost:5432/peopletrak pnpm db:migrate
 ```
 
-Las pruebas de aislamiento entre tenants corren contra una base desechable
-(la prueba borra y recrea su esquema):
+Usuario con el que se conecta la API (miembro de `peopletrak_app`, sin `BYPASSRLS`):
 
 ```bash
-TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/peopletrak_test pnpm nx test db
+psql postgres://postgres:postgres@localhost:5432/peopletrak -c "CREATE ROLE peopletrak_api LOGIN PASSWORD 'peopletrak_api'; GRANT peopletrak_app TO peopletrak_api;"
+```
+
+Las pruebas de aislamiento (`packages/db`) y las e2e de la API (`apps/api`,
+sobre `<base>_api`) corren contra bases desechables: borran y recrean su esquema.
+
+```bash
+TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/peopletrak_test pnpm test
 ```
 
 ### Sistema de diseño

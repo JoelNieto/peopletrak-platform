@@ -1,13 +1,18 @@
-/**
- * This is not a production server yet!
- * This is only a minimal backend to get started.
- */
+import { existsSync } from 'node:fs';
 
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app/app.module';
 import { API_PREFIX, configureApp } from './app/bootstrap';
+
+// Local development: load apps/api/.env if present (see .env.example).
+for (const file of ['apps/api/.env', '.env']) {
+  if (existsSync(file)) {
+    process.loadEnvFile(file);
+    break;
+  }
+}
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {

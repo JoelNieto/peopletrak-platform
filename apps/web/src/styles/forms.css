@@ -1,0 +1,81 @@
+/* Form layout helpers shared by auth and data-entry pages. */
+.pt-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  margin-top: var(--space-6);
+}
+.pt-form .pt-field {
+  min-width: 0;
+}
+.pt-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-5);
+}
+.pt-form-section {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.pt-form-section > legend {
+  padding: 0;
+  margin-bottom: var(--space-4);
+  font: 600 16px/24px var(--font-display);
+  color: var(--secondary);
+}
+.pt-form-actions {
+  display: flex;
+  gap: var(--space-3);
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.pt-form-actions.stretch > .pt-btn {
+  flex: 1;
+}
+.pt-required::after {
+  content: ' *';
+  color: var(--danger);
+}
+.pt-link-row {
+  margin: var(--space-5) 0 0;
+  text-align: center;
+  color: var(--ink-muted);
+}
+.pt-alert {
+  max-width: none;
+}
+.pt-alert:empty {
+  display: none;
+}
+.pt-input-code {
+  font-family: var(--font-mono);
+  letter-spacing: 0.3em;
+  font-size: 20px;
+  text-align: center;
+  height: 48px;
+}
+.form-card {
+  margin-top: var(--space-6);
+  max-width: 880px;
+  gap: var(--space-8);
+}
+.breadcrumb {
+  margin-bottom: var(--space-2);
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.breadcrumb a {
+  color: var(--ink-muted);
+}
+/* pt-icon wraps its <svg> in a host element, so position the host in selects. */
+.pt-select-wrap > pt-icon {
+  position: absolute;
+  right: 12px;
+  top: 10px;
+  pointer-events: none;
+  color: var(--ink-muted);
+}

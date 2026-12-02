@@ -363,6 +363,11 @@ describe.skipIf(!base)('API (e2e)', () => {
       departments: ['Contabilidad', 'Ventas'],
     });
     expect(JSON.stringify(res.body)).not.toContain('8-812-1450');
+    expect(res.body.data[0]).toMatchObject({
+      firstName: 'María',
+      idDocument: '•••1450',
+      monthlySalary: '1850.00',
+    });
 
     const incompletos = await request(http)
       .get(`/api/v1/companies/${companyA}/employees`)

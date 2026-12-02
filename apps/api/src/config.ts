@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+// Default validation messages in Spanish; schemas override them where it helps.
+z.config(z.locales.es());
+
 const schema = z.object({
   DATABASE_URL: z.string().url(),
   /** Better Auth signing secret, ≥ 32 chars. */
