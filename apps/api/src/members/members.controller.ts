@@ -94,7 +94,7 @@ export class InvitationsController {
   ) {
     const invitation = await this.members.createInvitation(
       tenantOf(ctx),
-      ctx.user.id,
+      ctx.user,
       body,
     );
     // The link is a secret: it never goes to the audit log.
@@ -104,6 +104,27 @@ export class InvitationsController {
       entityType: 'invitation',
       entityId: invitation.id,
       after: logged,
+    });
+    return invitation;
+  }
+
+  /** New link, new 7 days; the previous link stops working. */
+  @Post(':id/resend')
+  @RequirePermission('usuarios.gestionar')
+  async resend(
+    @Ctx() ctx: RequestContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
+    const invitation = await this.members.resendInvitation(
+      tenantOf(ctx),
+      ctx.user,
+      id,
+    );
+    this.audit.record(ctx, {
+      action: 'invitation.resend',
+      entityType: 'invitation',
+      entityId: id,
+      after: { email: invitation.email, emailSent: invitation.emailSent },
     });
     return invitation;
   }

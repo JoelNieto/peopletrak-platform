@@ -8,6 +8,7 @@ import { CompaniesController } from '../companies/companies.controller';
 import { CompaniesService } from '../companies/companies.service';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { DbModule } from '../db/db.module';
+import { EmailService } from '../email/email.service';
 import { EmployeesController } from '../employees/employees.controller';
 import { EmployeesService } from '../employees/employees.service';
 import { EmployeeImportController } from '../employees/import/import.controller';
@@ -47,6 +48,7 @@ import { ConfigModule } from './config.module';
     EmployeesService,
     MembersService,
     EmployeeImportService,
+    EmailService,
   ],
 })
 export class AppModule {}

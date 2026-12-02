@@ -48,7 +48,29 @@ describe.skipIf(!base)('API (e2e)', () => {
   let app: NestExpressApplication;
   let http: App;
 
+  /** Emails "sent" through the stubbed Resend API. */
+  const sentEmails: {
+    to: string[];
+    subject: string;
+    html: string;
+    text: string;
+  }[] = [];
+
   beforeAll(async () => {
+    const realFetch = globalThis.fetch;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url =
+        typeof input === 'string'
+          ? input
+          : input instanceof URL
+            ? input.href
+            : input.url;
+      if (url.startsWith('https://api.resend.com/')) {
+        sentEmails.push(JSON.parse(String(init?.body)));
+        return Response.json({ id: `em_${sentEmails.length}` });
+      }
+      return realFetch(input, init);
+    });
     const test = await prepareTestDatabase(base as string, {
       database: `${new URL(base as string).pathname.slice(1)}_api`,
       appRole: APP_ROLE,
@@ -62,6 +84,8 @@ describe.skipIf(!base)('API (e2e)', () => {
       PEOPLETRAK_DATA_KEY: randomBytes(32).toString('base64'),
       PORT: 0,
       AUTH_RATE_LIMIT: false,
+      RESEND_API_KEY: 're_test_key',
+      EMAIL_FROM: 'Peopletrak <notificaciones@peopletrak.test>',
     };
     const { AppModule } = await import('./app.module');
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
@@ -611,6 +635,14 @@ describe.skipIf(!base)('API (e2e)', () => {
         status: 'pendiente',
       });
       link = res.body.data.url;
+      expect(res.body.data.emailSent).toBe(true);
+      const email = sentEmails.at(-1);
+      expect(email).toMatchObject({ to: ['ana@lasbrisas.test'] });
+      expect(email?.subject).toBe(
+        'Joel te invitó a Grupo Las Brisas en Peopletrak',
+      );
+      expect(email?.html).toContain(`href="${link}"`);
+      expect(email?.text).toContain(link);
       expect(link).toMatch(/^http:\/\/localhost:4200\/invitacion\/[\w-]{40,}$/);
 
       await request(http)
@@ -747,6 +779,21 @@ describe.skipIf(!base)('API (e2e)', () => {
         .set(adminA)
         .send({ email: 'luis@lasbrisas.test', role: 'consulta' })
         .expect(201);
+      const firstToken = (res.body.data.url as string).split('/').pop();
+      const resent = await request(http)
+        .post(`/api/v1/invitations/${res.body.data.id}/resend`)
+        .set(adminA)
+        .expect(201);
+      expect(resent.body.data).toMatchObject({
+        email: 'luis@lasbrisas.test',
+        emailSent: true,
+      });
+      expect(resent.body.data.url).not.toBe(res.body.data.url);
+      expect(sentEmails.at(-1)?.text).toContain(resent.body.data.url);
+      await request(http)
+        .get(`/api/v1/invitations/preview/${firstToken}`)
+        .expect(404);
+      res.body.data.url = resent.body.data.url;
       await request(http)
         .delete(`/api/v1/invitations/${res.body.data.id}`)
         .set(adminA)

@@ -24,14 +24,27 @@
 </div>
 } @if (created(); as inv) {
 <section class="pt-card created" aria-labelledby="created-title">
+  @if (inv.emailSent) {
+  <h2 class="pt-card-title" id="created-title">
+    Enviamos la invitación a {{ inv.email }}
+  </h2>
+  <p class="muted">
+    Le llegará un correo con el enlace para unirse; vence el {{
+    fmtDate(inv.expiresAt) }}. Si no lo encuentra, copia el enlace y envíaselo
+    tú. Por seguridad solo lo verás ahora; si lo pierdes, usa «Reenviar».
+  </p>
+  } @else {
   <h2 class="pt-card-title" id="created-title">
     Invitación lista para {{ inv.email }}
   </h2>
-  <p class="muted">
-    Envíale este enlace por correo o WhatsApp. Vence el {{
-    fmtDate(inv.expiresAt) }}. Por seguridad solo lo verás ahora; si lo pierdes,
-    cancela la invitación y crea otra.
-  </p>
+  <div class="pt-alert pt-alert-warning" role="status">
+    <p class="pt-alert-text">
+      No pudimos enviar el correo. Copia el enlace y envíaselo por correo o
+      WhatsApp; vence el {{ fmtDate(inv.expiresAt) }}. Por seguridad solo lo
+      verás ahora.
+    </p>
+  </div>
+  }
   <div class="link-row">
     <label class="pt-visually-hidden" for="invite-link"
       >Enlace de invitación</label
@@ -278,7 +291,14 @@
             {{ inv.status === 'pendiente' ? fmtDate(inv.expiresAt) : '—' }}
           </td>
           <td class="actions">
-            @if (inv.status === 'pendiente') {
+            @if (inv.status === 'pendiente' || inv.status === 'vencida') {
+            <button
+              type="button"
+              class="pt-btn pt-btn-ghost pt-btn-sm"
+              (click)="resend(inv)"
+            >
+              Reenviar
+            </button>
             <button
               type="button"
               class="pt-btn pt-btn-ghost pt-btn-sm"

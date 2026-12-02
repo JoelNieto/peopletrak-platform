@@ -173,6 +173,24 @@ export class UsuariosPage {
     }
   }
 
+  /** New link and email; the previous link stops working. */
+  protected async resend(inv: Invitation) {
+    this.notice.set(null);
+    try {
+      const res = await firstValueFrom(
+        this.http.post<Envelope<Invitation>>(
+          `/api/v1/invitations/${inv.id}/resend`,
+          {},
+        ),
+      );
+      this.created.set(res.data);
+      this.copied.set(false);
+      this.invitations.reload();
+    } catch (err) {
+      this.notice.set({ kind: 'danger', text: toUserFacing(err).message });
+    }
+  }
+
   protected async revoke(inv: Invitation) {
     await this.mutate(
       () => firstValueFrom(this.http.delete(`/api/v1/invitations/${inv.id}`)),

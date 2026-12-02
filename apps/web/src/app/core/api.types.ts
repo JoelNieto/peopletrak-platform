@@ -88,8 +88,10 @@ export interface Invitation {
   expiresAt: string;
   createdAt: string;
   invitedBy: string;
-  /** Only present right after creating it. */
+  /** Only present right after creating or resending it. */
   url?: string;
+  /** Whether Resend delivered the invitation email (only after creating or resending). */
+  emailSent?: boolean;
 }
 
 export interface InvitationPreview {

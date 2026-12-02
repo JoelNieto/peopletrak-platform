@@ -20,6 +20,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { MembershipContext } from '../auth/request-context';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { DB } from '../db/db.module';
+import { EmailService } from '../email/email.service';
+import { invitationEmail } from '../email/templates';
 import { isUniqueViolation, pgMessage } from '../common/pg-errors';
 import type {
   CreateInvitationInput,
@@ -27,6 +29,23 @@ import type {
 } from './members.schemas';
 
 const INVITATION_DAYS = 7;
+
+export interface Inviter {
+  id: string;
+  name: string;
+}
+
+export interface CreatedInvitation {
+  id: string;
+  email: string;
+  role: 'admin_org' | 'rrhh' | 'consulta';
+  companyIds: string[] | null;
+  expiresAt: Date;
+  status: 'pendiente';
+  /** One-time link; shown once to the inviter as a fallback to the email. */
+  url: string;
+  emailSent: boolean;
+}
 
 export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('base64url');
@@ -91,6 +110,7 @@ export class MembersService {
   constructor(
     @Inject(DB) private readonly db: Database,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly email: EmailService,
   ) {}
 
   // ── Members ─────────────────────────────────────────────────────────────
@@ -179,9 +199,10 @@ export class MembersService {
   /** Creates an invitation and returns the one-time link (only its hash is stored). */
   async createInvitation(
     m: MembershipContext,
-    invitedBy: string,
+    inviter: Inviter,
     input: CreateInvitationInput,
-  ) {
+  ): Promise<CreatedInvitation> {
+    const invitedBy = inviter.id;
     const token = randomBytes(32).toString('base64url');
     const companyIds = input.role === 'admin_org' ? null : input.companyIds;
     try {
@@ -231,11 +252,7 @@ export class MembersService {
           });
         return inv;
       });
-      return {
-        ...row,
-        status: 'pendiente' as const,
-        url: this.invitationUrl(token),
-      };
+      return await this.deliver(m, inviter, row, token);
     } catch (err) {
       if (isUniqueViolation(err)) {
         throw new ConflictException({
@@ -247,6 +264,72 @@ export class MembersService {
       }
       throw err;
     }
+  }
+
+  /**
+   * Sends a pending (or expired, unaccepted) invitation again. Only the token
+   * hash is stored, so a new token is issued: the previous link stops working
+   * and the 7 days start over.
+   */
+  async resendInvitation(
+    m: MembershipContext,
+    inviter: Inviter,
+    id: string,
+  ): Promise<CreatedInvitation> {
+    const token = randomBytes(32).toString('base64url');
+    const [row] = await withTenant(this.db, m.organizationId, (tx) =>
+      tx
+        .update(invitations)
+        .set({
+          tokenHash: hashToken(token),
+          expiresAt: sql`now() + make_interval(days => ${INVITATION_DAYS})`,
+        })
+        .where(
+          and(
+            eq(invitations.id, id),
+            isNull(invitations.acceptedAt),
+            isNull(invitations.revokedAt),
+          ),
+        )
+        .returning({
+          id: invitations.id,
+          email: invitations.email,
+          role: invitations.role,
+          companyIds: invitations.companyIds,
+          expiresAt: invitations.expiresAt,
+        }),
+    );
+    if (!row) {
+      throw new NotFoundException({
+        code: 'INVITATION_NOT_FOUND',
+        message: 'No hay una invitación pendiente con ese id.',
+      });
+    }
+    return this.deliver(m, inviter, row, token);
+  }
+
+  /** Emails the link (when Resend is configured) and returns it for the copy fallback. */
+  private async deliver(
+    m: MembershipContext,
+    inviter: Inviter,
+    row: Omit<CreatedInvitation, 'status' | 'url' | 'emailSent'>,
+    token: string,
+  ): Promise<CreatedInvitation> {
+    const url = this.invitationUrl(token);
+    const message = invitationEmail({
+      organizationName: m.organizationName,
+      inviterName: inviter.name,
+      role: row.role,
+      url,
+      expiresAt: row.expiresAt,
+    });
+    const result = await this.email.send({
+      to: row.email,
+      ...message,
+      idempotencyKey: `invitation-${row.id}-${hashToken(token).slice(0, 16)}`,
+      tags: { type: 'invitation' },
+    });
+    return { ...row, status: 'pendiente', url, emailSent: result.sent };
   }
 
   async revokeInvitation(m: MembershipContext, id: string) {
