@@ -6,7 +6,7 @@ Que solo las personas autorizadas entren a Peopletrak, que cada una vea únicame
 
 ## 2. Alcance
 
-**Incluye:** registro con creación de organización, inicio de sesión con contraseña y verificación en dos pasos (TOTP), sesiones con vencimiento y revocación, roles y permisos por acción, alcance por empresa, invitaciones por correo (Resend) con enlace de un solo uso, administración de miembros.
+**Incluye:** registro con creación de organización, inicio de sesión con contraseña y verificación en dos pasos (TOTP), sesiones con vencimiento y revocación, roles y permisos por acción, alcance por empresa, invitaciones por correo (Resend) con enlace de un solo uso, administración de miembros, semilla de desarrollo con un Administrador listo para entrar.
 
 **No incluye todavía:** recuperación de contraseña, verificación del correo de la cuenta, rol Soporte (acceso entre tenants), selector de organización en la web, roles personalizados (ver [#13](../open-questions.md), [#14](../open-questions.md), [#17](../open-questions.md)).
 
@@ -73,6 +73,8 @@ Definidos en `apps/api/src/auth/permissions.ts` y verificados en el backend en c
 - **RN-AUTH-03** Solo se guarda el SHA-256 del token de invitación; el enlace no puede recuperarse, solo reemitirse.
 - **RN-AUTH-04** El enlace nunca se escribe en la bitácora de auditoría.
 - **RN-AUTH-05** Tras iniciar sesión, la web solo redirige a rutas internas (`?volver=/…`, sin dominios externos).
+- **RN-AUTH-06** La contraseña, el secreto TOTP y los códigos de respaldo de la semilla de desarrollo (sección 9) están en el repositorio, que es público: sirven solo en una base local y nunca deben usarse en un entorno compartido o de producción.
+- **RN-AUTH-07** La semilla carga las tablas legales solo con una conexión de dueño o del rol de Soporte; con el rol de la aplicación lo avisa y continúa sin ellas.
 
 ## 6. Pantallas
 
@@ -108,3 +110,18 @@ Definidos en `apps/api/src/auth/permissions.ts` y verificados en el backend en c
 2. Un usuario de otra organización recibe 403/404 al intentar leer o escribir datos ajenos, incluso falsificando `X-Organization-Id`.
 3. Tras quitar el acceso, la siguiente petición de esa persona devuelve `403 NOT_A_MEMBER`.
 4. No existe secuencia de cambios que deje una organización sin Administrador.
+
+## 9. Semilla de desarrollo
+
+Para trabajar en local sin pasar por el registro ni configurar un autenticador cada vez. Se ejecuta con `pnpm db:seed` (`apps/api/src/seed.ts`), después de `pnpm db:migrate`, y usa la conexión de `apps/api/.env`.
+
+| ID        | Requisito                                                                                                                                                                                                                                                        | Estado | Verificación                                                               |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | -------------------------------------------------------------------------- |
+| FR-DEV-01 | Crea un Administrador de desarrollo (`admin@peopletrak.local`, contraseña `Peopletrak-dev-2026`) mediante el registro de Better Auth, con el correo marcado como verificado. Se cambian con `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` y `SEED_ADMIN_NAME`.       | ✅     | `seed.ts`, recorrido por la API                                            |
+| FR-DEV-02 | Deja activa la verificación en dos pasos con un secreto TOTP fijo de desarrollo, para que el Administrador no reciba `403 MFA_REQUIRED`. Imprime el enlace `otpauth://` para agregarlo una vez al autenticador; `pnpm db:seed --totp` imprime el código vigente. | ✅     | recorrido por la API («contraseña → código → `GET /api/v1/companies` 200») |
+| FR-DEV-03 | Crea 10 códigos de respaldo de un solo uso conocidos (`devbk-00001` a `devbk-00010`) que sirven en lugar del código TOTP.                                                                                                                                        | ✅     | recorrido por la API                                                       |
+| FR-DEV-04 | Crea la organización «Peopletrak Demo» (`SEED_ORG_NAME`) con el usuario como Administrador, por la misma función que el registro (`app_create_organization`), y carga las tablas legales del motor de planilla (FRD-03).                                         | ✅     | recorrido por la API                                                       |
+| FR-DEV-05 | Se puede ejecutar varias veces: restablece la contraseña, el TOTP y los códigos de respaldo sin duplicar el usuario, la organización ni las tablas legales.                                                                                                      | ✅     | segunda ejecución de `pnpm db:seed`                                        |
+| FR-DEV-06 | Se niega a ejecutarse si la base de datos no está en `localhost`, `127.0.0.1` o `::1`, salvo con `SEED_ALLOW_REMOTE=1`.                                                                                                                                          | ✅     | ejecución contra un host remoto                                            |
+
+Reglas que aplican: RN-AUTH-06 y RN-AUTH-07 (sección 5).
