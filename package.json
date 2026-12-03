@@ -10,7 +10,8 @@
     "tokens": "node tools/build-tokens.mjs",
     "tokens:check": "node tools/build-tokens.mjs --check",
     "db:generate": "drizzle-kit generate --config packages/db/drizzle.config.ts",
-    "db:migrate": "drizzle-kit migrate --config packages/db/drizzle.config.ts"
+    "db:migrate": "drizzle-kit migrate --config packages/db/drizzle.config.ts",
+    "db:seed": "SWC_NODE_PROJECT=tsconfig.base.json node -r @swc-node/register apps/api/src/seed.ts"
   },
   "private": true,
   "devDependencies": {
