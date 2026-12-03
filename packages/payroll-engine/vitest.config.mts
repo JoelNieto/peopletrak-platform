@@ -16,6 +16,16 @@ export default defineConfig(() => ({
     coverage: {
       reportsDirectory: '../../coverage/packages/payroll-engine',
       provider: 'v8' as const,
+      include: ['src/**/*.ts'],
+      exclude: [
+        'src/**/*.{spec,test}.ts',
+        // Barrel files only re-export.
+        'src/**/index.ts',
+        'src/**/*.d.ts',
+      ],
+      reporter: ['text-summary', 'html', 'json-summary'],
+      // Minimums only go up: raise them when coverage improves.
+      thresholds: { lines: 91, statements: 89, functions: 90, branches: 79 },
     },
   },
 }));

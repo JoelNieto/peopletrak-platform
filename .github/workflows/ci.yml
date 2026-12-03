@@ -50,4 +50,7 @@ jobs:
         run: node .claude/skills/frd/scripts/check-frd.mjs
 
       - run: pnpm nx format:check
-      - run: pnpm nx run-many -t lint test build
+      - run: pnpm nx run-many -t lint build
+
+      - name: Unit tests with coverage minimums
+        run: pnpm test:coverage

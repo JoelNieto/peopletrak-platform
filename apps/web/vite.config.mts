@@ -24,6 +24,20 @@ export default defineConfig(() => ({
     coverage: {
       reportsDirectory: '../../coverage/apps/web',
       provider: 'v8' as const,
+      include: ['src/**/*.ts'],
+      exclude: [
+        'src/**/*.{spec,test}.ts',
+        // Bootstrap entry point: only wires the app, exercised by running it.
+        'src/main.ts',
+        // Test setup, not production code.
+        'src/test-setup.ts',
+        // Barrel files only re-export.
+        'src/**/index.ts',
+        'src/**/*.d.ts',
+      ],
+      reporter: ['text-summary', 'html', 'json-summary'],
+      // Minimums only go up: raise them when coverage improves.
+      thresholds: { lines: 30, statements: 29, functions: 32, branches: 24 },
     },
   },
 }));

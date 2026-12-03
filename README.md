@@ -42,7 +42,13 @@ Levanta `web` en http://localhost:4200 y `api` en http://localhost:3000 (el dev 
 
 ```bash
 pnpm test
+pnpm test:coverage   # igual que CI: con cobertura y mínimos por proyecto
 ```
+
+`pnpm test:coverage` falla si la cobertura de un proyecto baja de los mínimos
+definidos en `thresholds` de su configuración de Vitest. Los mínimos solo suben:
+cuando la cobertura mejore, súbelos en la misma PR. Para medir la cobertura
+completa necesitas `TEST_DATABASE_URL` (ver abajo). El reporte HTML queda en `coverage/`.
 
 ```bash
 pnpm lint
