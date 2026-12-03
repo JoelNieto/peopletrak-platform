@@ -2,12 +2,18 @@
 
 Estos documentos describen **lo que Peopletrak hace hoy**, módulo por módulo: los requisitos funcionales con su estado, las reglas de negocio, quién puede hacer qué, las pantallas, la API y las pruebas que verifican cada requisito. Complementan el [PRD del MVP](../prd-mvp.md), que describe lo que el producto debe llegar a ser.
 
+Los módulos del PRD que aún no se construyen también tienen su FRD, marcado **pendiente**: especifica los requisitos a partir del PRD, todos en ⏳ salvo lo que ya existe, y se va completando (pantallas, API, verificación) a medida que se construye.
+
 | FRD                                          | Módulo                                                               | Estado general                                                  |
 | -------------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------- |
 | [FRD-01](FRD-01-autenticacion-y-usuarios.md) | Autenticación, organizaciones, usuarios e invitaciones               | Implementado                                                    |
 | [FRD-02](FRD-02-empresas-y-colaboradores.md) | Empresas, colaboradores e importación desde Excel                    | Implementado (alta, listado, importación); expediente pendiente |
-| [FRD-03](FRD-03-motor-de-planilla.md)        | Motor de cálculo de planilla y tablas legales                        | Motor implementado; ciclo de planilla pendiente                 |
+| [FRD-03](FRD-03-motor-de-planilla.md)        | Motor de cálculo de planilla y tablas legales                        | Motor implementado; flujo de publicación de tablas pendiente    |
 | [FRD-04](FRD-04-plataforma-y-seguridad.md)   | Plataforma: multi-tenant, seguridad, auditoría, API, correo y diseño | Implementado                                                    |
+| [FRD-05](FRD-05-ciclo-de-planilla.md)        | Ciclo de planilla, novedades, ajustes y planilla de décimo           | Pendiente (inmutabilidad y transiciones en la base de datos)    |
+| [FRD-06](FRD-06-vacaciones-y-ausencias.md)   | Vacaciones y ausencias                                               | Pendiente                                                       |
+| [FRD-07](FRD-07-liquidaciones.md)            | Liquidaciones e indemnizaciones                                      | Pendiente                                                       |
+| [FRD-08](FRD-08-comprobantes-ach-y-sipe.md)  | Salidas: comprobantes, ACH, SIPE y reportes                          | Pendiente                                                       |
 
 ## Convenciones
 
