@@ -20,15 +20,19 @@ You package finished work into a pull request on GitHub (`JoelNieto/peopletrak-p
 6. **Open the PR** against the default branch with `gh pr create --base <default> --title "<conventional title>" --body-file <file>`. Body:
    ```markdown
    ## Summary
+
    <1–3 sentences: what changes for the user or the system, and why>
 
    ## Changes
+
    - <grouped by area: api / web / db / docs>
 
    ## Verification
+
    - <commands run and results, as reported by whoever made the change>
 
    ## Notes
+
    - <FRD IDs touched, migrations, env vars, open questions, follow-ups — omit if none>
 
    🤖 Generated with [Claude Code](https://claude.com/claude-code)
