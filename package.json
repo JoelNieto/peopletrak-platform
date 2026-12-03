@@ -6,6 +6,7 @@
     "start": "nx run-many -t serve -p web api",
     "build": "nx run-many -t build",
     "test": "nx run-many -t test",
+    "test:coverage": "nx run-many -t test --skip-nx-cache -- --coverage",
     "lint": "nx run-many -t lint",
     "tokens": "node tools/build-tokens.mjs",
     "tokens:check": "node tools/build-tokens.mjs --check",
