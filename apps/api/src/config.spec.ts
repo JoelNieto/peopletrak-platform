@@ -1,0 +1,58 @@
+import { loadConfig } from './config';
+
+const KEY = Buffer.alloc(32, 7).toString('base64');
+const valid = {
+  DATABASE_URL: 'postgres://u:p@localhost:5432/db',
+  BETTER_AUTH_SECRET: 'x'.repeat(32),
+  BETTER_AUTH_URL: 'http://localhost:4200',
+  PEOPLETRAK_DATA_KEY: KEY,
+};
+
+describe('loadConfig', () => {
+  it('parses a valid env with defaults', () => {
+    const c = loadConfig({ ...valid });
+    expect(c.PORT).toBe(3000);
+    expect(c.WEB_ORIGINS).toBe('http://localhost:4200');
+    expect(c.AUTH_RATE_LIMIT).toBe(true);
+    expect(c.RESEND_API_KEY).toBeUndefined();
+  });
+
+  it('coerces PORT and honors AUTH_RATE_LIMIT=false', () => {
+    const c = loadConfig({ ...valid, PORT: '4000', AUTH_RATE_LIMIT: 'false' });
+    expect(c.PORT).toBe(4000);
+    expect(c.AUTH_RATE_LIMIT).toBe(false);
+  });
+
+  it('fails naming DATABASE_URL when missing', () => {
+    const { DATABASE_URL: _omit, ...env } = valid;
+    expect(() => loadConfig(env)).toThrow(/DATABASE_URL/);
+  });
+
+  it('fails naming BETTER_AUTH_SECRET when shorter than 32', () => {
+    expect(() =>
+      loadConfig({ ...valid, BETTER_AUTH_SECRET: 'x'.repeat(31) }),
+    ).toThrow(/BETTER_AUTH_SECRET/);
+  });
+
+  it('fails naming PEOPLETRAK_DATA_KEY when not 32 bytes base64', () => {
+    expect(() =>
+      loadConfig({
+        ...valid,
+        PEOPLETRAK_DATA_KEY: Buffer.alloc(16).toString('base64'),
+      }),
+    ).toThrow(/PEOPLETRAK_DATA_KEY/);
+  });
+
+  it('requires EMAIL_FROM when RESEND_API_KEY is set', () => {
+    expect(() => loadConfig({ ...valid, RESEND_API_KEY: 're_123' })).toThrow(
+      /EMAIL_FROM/,
+    );
+    expect(
+      loadConfig({
+        ...valid,
+        RESEND_API_KEY: 're_123',
+        EMAIL_FROM: 'Peopletrak <n@example.com>',
+      }).EMAIL_FROM,
+    ).toBe('Peopletrak <n@example.com>');
+  });
+});

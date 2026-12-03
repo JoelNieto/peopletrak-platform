@@ -11,7 +11,7 @@
  *
  * Overrides: SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD, SEED_ADMIN_NAME, SEED_ORG_NAME.
  */
-import { createHmac, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 
 import {
@@ -27,6 +27,13 @@ import { hashPassword, symmetricEncrypt } from 'better-auth/crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import { createAuth } from './auth/auth';
 import { loadConfig } from './config';
+import {
+  assertLocal,
+  BACKUP_CODES,
+  otpauthUri,
+  totp,
+  TOTP_SECRET,
+} from './seed-helpers';
 
 for (const file of ['apps/api/.env', '.env']) {
   if (existsSync(file)) {
@@ -41,51 +48,6 @@ const ADMIN = {
   name: process.env['SEED_ADMIN_NAME'] ?? 'Admin Peopletrak',
 };
 const ORG_NAME = process.env['SEED_ORG_NAME'] ?? 'Peopletrak Demo';
-/** Dev-only TOTP secret (Better Auth uses the raw string as the HMAC key). */
-const TOTP_SECRET = 'peopletrak-dev-totp-secret-00001';
-const BACKUP_CODES = Array.from(
-  { length: 10 },
-  (_, i) => `devbk-${String(i + 1).padStart(5, '0')}`,
-);
-const ISSUER = 'Peopletrak';
-
-// RFC 4648 base32 and RFC 6238 TOTP (SHA-1, 6 digits, 30 s), as Better Auth does.
-function base32(input: string): string {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  let bits = '';
-  for (const byte of Buffer.from(input))
-    bits += byte.toString(2).padStart(8, '0');
-  let out = '';
-  for (let i = 0; i < bits.length; i += 5) {
-    out += alphabet[parseInt(bits.slice(i, i + 5).padEnd(5, '0'), 2)];
-  }
-  return out;
-}
-
-function totp(secret: string, now = Date.now()): string {
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(now / 1000 / 30)));
-  const hmac = createHmac('sha1', secret).update(counter).digest();
-  const offset = hmac[hmac.length - 1] & 0xf;
-  const code = (hmac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000;
-  return String(code).padStart(6, '0');
-}
-
-function otpauthUri(): string {
-  const label = encodeURIComponent(`${ISSUER}:${ADMIN.email}`);
-  return `otpauth://totp/${label}?secret=${base32(TOTP_SECRET)}&issuer=${ISSUER}&digits=6&period=30`;
-}
-
-function assertLocal(databaseUrl: string) {
-  const host = new URL(databaseUrl).hostname;
-  const local = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(host);
-  if (!local && process.env['SEED_ALLOW_REMOTE'] !== '1') {
-    throw new Error(
-      `Refusing to seed non-local database host "${host}". Set SEED_ALLOW_REMOTE=1 to override.`,
-    );
-  }
-}
-
 async function main() {
   if (process.argv.includes('--totp')) {
     const remaining = 30 - (Math.floor(Date.now() / 1000) % 30);
@@ -188,7 +150,7 @@ Dev admin
   Email:     ${ADMIN.email}
   Password:  ${ADMIN.password}
   TOTP:      add to an authenticator app, or run \`pnpm db:seed --totp\`
-             ${otpauthUri()}
+             ${otpauthUri(ADMIN.email)}
   Backup:    ${BACKUP_CODES.slice(0, 3).join(', ')} … (single use)
 `);
   } finally {

@@ -46,5 +46,8 @@ jobs:
       - name: Design tokens are up to date
         run: pnpm tokens:check
 
+      - name: FRDs are consistent
+        run: node .claude/skills/frd/scripts/check-frd.mjs
+
       - run: pnpm nx format:check
       - run: pnpm nx run-many -t lint test build

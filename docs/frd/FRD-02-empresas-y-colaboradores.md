@@ -32,7 +32,7 @@ El alcance por empresa de la membresía se aplica a todas las acciones: una empr
 | FR-EMP-02 | Validar cada campo con mensajes en español junto al campo (p. ej. «El DV tiene 1 o 2 dígitos.», «La tasa no puede pasar de 10%.»).                                                                              | ✅     | `api.e2e.spec.ts`                         |
 | FR-EMP-03 | No repetir un RUC dentro de la organización (`409 COMPANY_EXISTS`).                                                                                                                                             | ✅     | `api.e2e.spec.ts`                         |
 | FR-EMP-04 | Selector de empresa activa en la barra lateral, recordado por navegador.                                                                                                                                        | ✅     | `apps/web/src/app/layout/shell.ts`        |
-| FR-EMP-05 | Si no hay empresas, Inicio invita a «Configurar empresa» y las páginas de colaboradores llevan a `/empresa/nueva`.                                                                                              | ✅     | `apps/web/src/app/core/guards.ts`         |
+| FR-EMP-05 | Si no hay empresas, Inicio invita a «Configurar empresa» y las páginas de colaboradores llevan a `/empresa/nueva`.                                                                                              | ✅     | `apps/web/src/app/core/guards.spec.ts`    |
 
 ### Colaboradores: alta y listado
 
