@@ -106,11 +106,11 @@ describe('Shell', () => {
     expect(withPerm.el.textContent).toContain('Usuarios y permisos');
   });
 
-  it('shows initials, role and organization of the user', async () => {
+  it('shows initials and role of the user', async () => {
     const { el } = await open();
     expect(el.querySelector('.avatar')?.textContent).toBe('JN');
-    expect(el.querySelector('.user-role')?.textContent).toContain(
-      'Administrador · Grupo Las Brisas',
+    expect(el.querySelector('.user-role')?.textContent?.trim()).toBe(
+      'Administrador',
     );
   });
 

@@ -47,5 +47,19 @@
   display: flex;
   gap: var(--space-3);
   flex-wrap: wrap;
-  justify-content: center;
+}
+@media (max-width: 600px) {
+  .page-header,
+  .header-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  /* Primary action first on a phone. */
+  .header-actions {
+    flex-direction: column-reverse;
+  }
+  /* Tabs scroll sideways: fade the edge so the hidden ones read as more. */
+  .pt-tabs {
+    mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+  }
 }

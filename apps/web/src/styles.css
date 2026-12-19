@@ -14,10 +14,12 @@ body {
   min-height: 100%;
 }
 
-a {
+/* Default link colours carry no specificity (:where), so any component class
+   wins: a link styled as a button (.pt-btn-primary) keeps its own colours. */
+:where(a) {
   color: var(--primary);
 }
-a:hover {
+:where(a:hover) {
   color: var(--primary-hover);
 }
 
@@ -32,12 +34,12 @@ a:hover {
 
 .pt-page-title {
   margin: 0;
-  font: 700 32px/40px var(--font-display);
+  font: var(--text-title);
   letter-spacing: -0.01em;
   color: var(--secondary);
 }
 .pt-page-subtitle {
-  margin: 4px 0 0;
+  margin: var(--space-1) 0 0;
   color: var(--ink-muted);
-  font-size: 14px;
+  font: var(--text-body);
 }

@@ -3,9 +3,7 @@
 </nav>
 <header>
   <h1 class="pt-page-title">Agregar colaborador</h1>
-  <p class="pt-page-subtitle">
-    {{ session.activeCompany()?.legalName }} · contrato por tiempo indefinido
-  </p>
+  <p class="pt-page-subtitle">Contrato por tiempo indefinido.</p>
 </header>
 
 <form
@@ -69,7 +67,7 @@
         <label class="pt-label pt-required" for="idDocument">Número</label>
         <input
           id="idDocument"
-          class="pt-input pt-num"
+          class="pt-input pt-code"
           formControlName="idDocument"
           autocomplete="off"
           placeholder="8-123-4567"
@@ -89,7 +87,7 @@
         >
         <input
           id="socialSecurityNumber"
-          class="pt-input pt-num"
+          class="pt-input pt-code"
           formControlName="socialSecurityNumber"
           autocomplete="off"
         />
@@ -144,17 +142,20 @@
     <div class="pt-form-grid">
       <div class="pt-field">
         <label class="pt-label pt-required" for="monthlySalary"
-          >Salario mensual (B/.)</label
+          >Salario mensual</label
         >
-        <input
-          id="monthlySalary"
-          class="pt-input pt-input-num"
-          formControlName="monthlySalary"
-          inputmode="decimal"
-          placeholder="950.00"
-          [attr.aria-invalid]="!!err('monthlySalary')"
-          [attr.aria-describedby]="err('monthlySalary') ? 'monthlySalary-error' : null"
-        />
+        <span class="pt-input-affix">
+          <span class="pt-affix" aria-hidden="true">B/.</span>
+          <input
+            id="monthlySalary"
+            class="pt-input pt-input-num"
+            formControlName="monthlySalary"
+            inputmode="decimal"
+            aria-label="Salario mensual en balboas"
+            [attr.aria-invalid]="!!err('monthlySalary')"
+            [attr.aria-describedby]="err('monthlySalary') ? 'monthlySalary-error' : null"
+          />
+        </span>
         @if (err('monthlySalary'); as m) {
         <pt-field-error id="monthlySalary-error" [message]="m" /> }
       </div>
@@ -220,7 +221,7 @@
         <label class="pt-label" for="bankAccount">Número de cuenta</label>
         <input
           id="bankAccount"
-          class="pt-input pt-num"
+          class="pt-input pt-code"
           formControlName="bankAccount"
           inputmode="numeric"
           autocomplete="off"

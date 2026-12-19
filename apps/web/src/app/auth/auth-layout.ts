@@ -35,7 +35,8 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
       display: flex;
       align-items: center;
       gap: 10px;
-      font: 700 22px/1 var(--font-display);
+      font: var(--text-wordmark);
+      font-size: 22px;
       letter-spacing: -0.02em;
       color: var(--secondary);
     }
@@ -46,7 +47,8 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
     }
     .auth-title {
       margin: 0;
-      font: 600 24px/32px var(--font-display);
+      font: var(--text-title);
+      letter-spacing: -0.01em;
       color: var(--secondary);
     }
     .auth-subtitle {

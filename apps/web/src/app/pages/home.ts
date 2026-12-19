@@ -18,16 +18,13 @@ import { EmptyState } from '../ui/empty-state';
         Hola{{ firstName() ? ', ' + firstName() : '' }}
       </h1>
       <p class="pt-page-subtitle">
-        {{ today }}{{ company() ? ' · ' + company()?.legalName : '' }}
+        {{ today }}
       </p>
     </header>
     <section class="pt-card" style="margin-top: var(--space-6)">
       @if (session.companies() === null) {
         <div class="pt-empty" aria-busy="true">
-          <span
-            class="pt-skeleton pt-skeleton-circle"
-            style="width: 56px; height: 56px"
-          ></span>
+          <span class="pt-skeleton" style="width: 24px; height: 24px"></span>
           <span
             class="pt-skeleton pt-skeleton-title"
             style="width: 240px"

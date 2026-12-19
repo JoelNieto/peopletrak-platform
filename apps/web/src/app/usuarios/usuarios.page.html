@@ -2,8 +2,8 @@
   <div>
     <h1 class="pt-page-title">Usuarios y permisos</h1>
     <p class="pt-page-subtitle">
-      {{ session.membership()?.organizationName }} · quién entra a Peopletrak y
-      qué puede hacer.
+      Quién entra a {{ session.membership()?.organizationName }} y qué puede
+      hacer.
     </p>
   </div>
   @if (!inviting()) {
@@ -51,7 +51,7 @@
     >
     <input
       id="invite-link"
-      class="pt-input pt-num"
+      class="pt-input pt-code"
       readonly
       [value]="inv.url"
       (focus)="$any($event.target).select()"

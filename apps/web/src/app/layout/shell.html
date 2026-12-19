@@ -59,6 +59,24 @@
       <pt-icon [name]="item.icon" />{{ item.label }}
     </a>
     }
+    <div class="sidenav-user">
+      @if (me(); as m) {
+      <span class="avatar" aria-hidden="true">{{ initials() }}</span>
+      <span class="user-text">
+        <span class="user-name">{{ m.user.name }}</span>
+        <span class="user-role">{{ roleLabel() }}</span>
+      </span>
+      }
+      <button
+        type="button"
+        class="pt-icon-btn sign-out"
+        aria-label="Cerrar sesión"
+        title="Cerrar sesión"
+        (click)="signOut()"
+      >
+        <pt-icon name="logout" />
+      </button>
+    </div>
   </nav>
   @if (navOpen()) {
   <button
@@ -89,27 +107,6 @@
           height="24"
         />Peopletrak
       </span>
-      <span class="spacer"></span>
-      @if (me(); as m) {
-      <div class="user-chip">
-        <span class="avatar" aria-hidden="true">{{ initials() }}</span>
-        <span class="user-text">
-          {{ m.user.name }}
-          <span class="user-role"
-            >{{ roleLabel() }} · {{ membership()?.organizationName }}</span
-          >
-        </span>
-      </div>
-      }
-      <button
-        type="button"
-        class="pt-icon-btn"
-        aria-label="Cerrar sesión"
-        title="Cerrar sesión"
-        (click)="signOut()"
-      >
-        <pt-icon name="logout" />
-      </button>
     </header>
     <main id="contenido" tabindex="-1">
       <router-outlet />
