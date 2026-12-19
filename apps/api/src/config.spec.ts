@@ -55,4 +55,18 @@ describe('loadConfig', () => {
       }).EMAIL_FROM,
     ).toBe('Peopletrak <n@example.com>');
   });
+
+  it('accepts MAILPIT_URL in development and rejects it in production', () => {
+    expect(
+      loadConfig({ ...valid, MAILPIT_URL: 'http://localhost:8026' })
+        .MAILPIT_URL,
+    ).toBe('http://localhost:8026');
+    expect(() =>
+      loadConfig({
+        ...valid,
+        MAILPIT_URL: 'http://localhost:8026',
+        NODE_ENV: 'production',
+      }),
+    ).toThrow(/MAILPIT_URL/);
+  });
 });

@@ -27,10 +27,17 @@ const schema = z
     /** Sender on a domain verified in Resend, e.g. "Peopletrak <notificaciones@tu-dominio.com>". */
     EMAIL_FROM: z.string().optional(),
     EMAIL_REPLY_TO: z.string().optional(),
+    /** Development only: Mailpit (docker compose) catches email when Resend is not set. */
+    MAILPIT_URL: z.string().url().optional(),
+    NODE_ENV: z.string().optional(),
   })
   .refine((c) => !c.RESEND_API_KEY || c.EMAIL_FROM, {
     path: ['EMAIL_FROM'],
     message: 'required when RESEND_API_KEY is set',
+  })
+  .refine((c) => !c.MAILPIT_URL || c.NODE_ENV !== 'production', {
+    path: ['MAILPIT_URL'],
+    message: 'not allowed in production',
   });
 
 export type AppConfig = z.infer<typeof schema>;
