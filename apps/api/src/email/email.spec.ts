@@ -132,6 +132,28 @@ describe('EmailService (Mailpit, development)', () => {
     expect(await svc.send(msg)).toEqual({ sent: false, reason: 'unreachable' });
   });
 
+  it('tolerates unreadable error bodies and non-JSON replies', async () => {
+    const unreadable = {
+      ok: false,
+      status: 502,
+      text: () => Promise.reject(new Error('body lost')),
+    } as unknown as Response;
+    for (const config of [mailpit, { ...base, RESEND_API_KEY: 're_test' }]) {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(unreadable);
+      expect(await new EmailService(config).send(msg)).toEqual({
+        sent: false,
+        reason: 'rejected',
+      });
+    }
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response('ok', { status: 200 }),
+    );
+    expect(await new EmailService(mailpit).send(msg)).toEqual({
+      sent: true,
+      id: undefined,
+    });
+  });
+
   it('parses addresses with and without a display name', () => {
     expect(parseAddress('"Grupo X" <a@x.test>')).toEqual({
       Name: 'Grupo X',
