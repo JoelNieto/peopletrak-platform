@@ -14,7 +14,7 @@ Los módulos del PRD que aún no se construyen también tienen su FRD, marcado *
 | [FRD-06](FRD-06-vacaciones-y-ausencias.md)   | Vacaciones y ausencias                                               | Pendiente                                                       |
 | [FRD-07](FRD-07-liquidaciones.md)            | Liquidaciones e indemnizaciones                                      | Pendiente                                                       |
 | [FRD-08](FRD-08-comprobantes-ach-y-sipe.md)  | Salidas: comprobantes, ACH, SIPE y reportes                          | Pendiente                                                       |
-| [FRD-09](FRD-09-campo-de-fecha.md)           | Campo de fecha: escribir y elegir fechas en formato panameño         | Pendiente (especificado, con mockup)                            |
+| [FRD-09](FRD-09-campo-de-fecha.md)           | Campo de fecha: escribir y elegir fechas en formato panameño         | Implementado (falta prueba con lector de pantalla)              |
 
 ## Convenciones
 

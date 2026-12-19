@@ -100,6 +100,28 @@ describe('NuevoColaboradorPage', () => {
     expect(error('bankCode')).toBe('Indica el banco y el tipo de cuenta.');
   });
 
+  it('blocks a birth date that does not exist, even though it is optional (FR-FEC-03)', async () => {
+    const { set, fillValid, submit, error } = await open();
+    fillValid();
+    set('birthDate', '31/02/1990');
+    await submit();
+    expect(error('birthDate')).toBe(
+      'Esa fecha no existe. Revisa el día y el mes.',
+    );
+    ctrl.expectNone('/api/v1/companies/c1/employees');
+  });
+
+  it('limits birth and hire dates to the provisional ranges (#20)', async () => {
+    const { set, fillValid, submit, error } = await open();
+    fillValid();
+    set('birthDate', '01/01/1929');
+    set('hireDate', '31/12/1949');
+    await submit();
+    expect(error('birthDate')).toBe('La fecha debe ser desde el 1 ene 1930.');
+    expect(error('hireDate')).toBe('La fecha debe ser desde el 1 ene 1950.');
+    ctrl.expectNone('/api/v1/companies/c1/employees');
+  });
+
   it('posts to the active company, omitting empty optional fields', async () => {
     const { fillValid, submit } = await open({ id: 'company-9' });
     fillValid();

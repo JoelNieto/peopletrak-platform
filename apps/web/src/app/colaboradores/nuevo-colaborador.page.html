@@ -94,11 +94,13 @@
       </div>
       <div class="pt-field">
         <label class="pt-label" for="birthDate">Fecha de nacimiento</label>
-        <input
-          id="birthDate"
-          class="pt-input"
-          type="date"
+        <pt-date-field
+          inputId="birthDate"
+          label="Fecha de nacimiento"
           formControlName="birthDate"
+          [min]="birthRange.min"
+          [max]="birthRange.max"
+          [error]="err('birthDate')"
         />
       </div>
     </div>
@@ -111,16 +113,14 @@
         <label class="pt-label pt-required" for="hireDate"
           >Fecha de ingreso</label
         >
-        <input
-          id="hireDate"
-          class="pt-input"
-          type="date"
+        <pt-date-field
+          inputId="hireDate"
+          label="Fecha de ingreso"
           formControlName="hireDate"
-          [attr.aria-invalid]="!!err('hireDate')"
-          [attr.aria-describedby]="err('hireDate') ? 'hireDate-error' : null"
+          [min]="hireRange.min"
+          [max]="hireRange.max"
+          [error]="err('hireDate')"
         />
-        @if (err('hireDate'); as m) {
-        <pt-field-error id="hireDate-error" [message]="m" /> }
       </div>
       <div class="pt-field">
         <label class="pt-label pt-required" for="position">Cargo</label>
