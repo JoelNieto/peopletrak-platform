@@ -88,6 +88,14 @@
    "w": 816,
    "h": 1056,
    "title": "Comprobante de pago (PDF)"
+  },
+  "Campo-de-fecha.dc.html": {
+   "x": 6080,
+   "y": 0,
+   "w": 1440,
+   "h": 2120,
+   "title": "Campo de fecha",
+   "expand": "fill"
   }
  },
  "order": [
@@ -100,7 +108,8 @@
   "Onboarding.dc.html",
   "Onboarding-Planilla.dc.html",
   "Onboarding-Colaboradores.dc.html",
-  "Comprobante.dc.html"
+  "Comprobante.dc.html",
+  "Campo-de-fecha.dc.html"
  ],
  "notes": {
   "t": {
