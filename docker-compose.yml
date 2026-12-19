@@ -1,0 +1,13 @@
+# Local development services. Start with: docker compose up -d
+# PostgreSQL is not here: run your own and point DATABASE_URL in apps/api/.env at it (README).
+name: peopletrak
+
+services:
+  # Catches outgoing email in development at http://localhost:8026, through its
+  # send API (MAILPIT_URL). Host ports differ from Mailpit's defaults (8025/1025)
+  # so it can run beside another project's Mailpit.
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - '8026:8025'
+      - '1026:1025'

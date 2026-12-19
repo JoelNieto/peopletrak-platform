@@ -1,5 +1,5 @@
 import type { AppConfig } from '../config';
-import { EmailService } from './email.service';
+import { EmailService, parseAddress } from './email.service';
 import { escapeHtml, invitationEmail } from './templates';
 
 const base = {
@@ -65,6 +65,79 @@ describe('EmailService (Resend)', () => {
       new TypeError('fetch failed'),
     );
     expect(await svc.send(msg)).toEqual({ sent: false, reason: 'unreachable' });
+  });
+});
+
+describe('EmailService (Mailpit, development)', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const mailpit = { ...base, MAILPIT_URL: 'http://localhost:8026' };
+
+  it('posts to Mailpit when there is no Resend key', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(Response.json({ ID: 'mp_1' }));
+    const svc = new EmailService({
+      ...mailpit,
+      EMAIL_REPLY_TO: 'rrhh@peopletrak.test',
+    });
+    expect(svc.enabled).toBe(true);
+    expect(await svc.send({ ...msg, tags: { type: 'invitation' } })).toEqual({
+      sent: true,
+      id: 'mp_1',
+    });
+    const [url, init] = fetchSpy.mock.calls[0] as [URL, RequestInit];
+    expect(String(url)).toBe('http://localhost:8026/api/v1/send');
+    expect(JSON.parse(init.body as string)).toEqual({
+      From: { Name: 'Peopletrak', Email: 'notificaciones@peopletrak.test' },
+      To: [{ Email: 'ana@lasbrisas.test' }],
+      ReplyTo: [{ Name: '', Email: 'rrhh@peopletrak.test' }],
+      Subject: 'Hola',
+      HTML: '<p>Hola</p>',
+      Text: 'Hola',
+      Tags: ['invitation'],
+    });
+  });
+
+  it('uses a development sender when EMAIL_FROM is not set', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(Response.json({ ID: 'mp_2' }));
+    await new EmailService({
+      MAILPIT_URL: 'http://localhost:8026',
+    } as AppConfig).send(msg);
+    const [, init] = fetchSpy.mock.calls[0] as [URL, RequestInit];
+    expect(JSON.parse(init.body as string).From).toEqual({
+      Name: 'Peopletrak',
+      Email: 'notificaciones@peopletrak.local',
+    });
+  });
+
+  it('prefers Resend when both are set', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(Response.json({ id: 'em_1' }));
+    await new EmailService({ ...mailpit, RESEND_API_KEY: 're_test' }).send(msg);
+    expect(fetchSpy.mock.calls[0][0]).toBe('https://api.resend.com/emails');
+  });
+
+  it('never throws: rejected and unreachable are reported', async () => {
+    const svc = new EmailService(mailpit);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response('bad request', { status: 400 }),
+    );
+    expect(await svc.send(msg)).toEqual({ sent: false, reason: 'rejected' });
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(
+      new TypeError('fetch failed'),
+    );
+    expect(await svc.send(msg)).toEqual({ sent: false, reason: 'unreachable' });
+  });
+
+  it('parses addresses with and without a display name', () => {
+    expect(parseAddress('"Grupo X" <a@x.test>')).toEqual({
+      Name: 'Grupo X',
+      Email: 'a@x.test',
+    });
+    expect(parseAddress(' a@x.test ')).toEqual({ Name: '', Email: 'a@x.test' });
   });
 });
 

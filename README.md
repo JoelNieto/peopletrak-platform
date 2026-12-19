@@ -70,6 +70,16 @@ pnpm build
 - **Invitaciones**: en _Usuarios y permisos_ un administrador invita por correo con un rol y, para RR. HH. o Consulta, las empresas que puede ver. La invitación se envía por **Resend** (`RESEND_API_KEY` y `EMAIL_FROM` en un dominio verificado); la web también muestra el enlace de un solo uso (vence en 7 días) por si el correo no llega, y «Reenviar» emite uno nuevo. Quien lo abre crea su cuenta con ese correo y entra directo. Siempre queda al menos un administrador.
 - **Importar desde Excel**: en _Colaboradores › Importar Excel_ se descarga la plantilla (.xlsx con listas para banco y tipo de cuenta), se sube el archivo (.xlsx o CSV) y Peopletrak valida cada fila con las mismas reglas que el alta individual, antes de guardar nada. Se importan las filas válidas en una sola transacción; volver a subir el archivo no duplica a nadie.
 
+### Correo en desarrollo
+
+Sin `RESEND_API_KEY`, la API entrega los correos a **Mailpit** si `MAILPIT_URL`
+está definido (nunca en producción). Se lee en http://localhost:8026:
+
+```bash
+docker compose up -d   # Mailpit en http://localhost:8026 (SMTP en 1026)
+# apps/api/.env: MAILPIT_URL=http://localhost:8026
+```
+
 ### Base de datos
 
 Las migraciones crean los roles `peopletrak_app` (sin `BYPASSRLS`) y
