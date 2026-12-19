@@ -13,13 +13,15 @@ import {
 import { Router, RouterLink } from '@angular/router';
 import { BANKS } from '@peopletrak/catalogs';
 import { firstValueFrom } from 'rxjs';
+import { addDays, addYears, todayInPanama } from '../core/dates';
 import { SessionStore, toUserFacing } from '../core/session.store';
+import { DateField } from '../ui/date-field';
 import { FieldError } from '../ui/field-error';
 import { Icon } from '../ui/icon';
 
 @Component({
   selector: 'pt-nuevo-colaborador',
-  imports: [ReactiveFormsModule, RouterLink, FieldError, Icon],
+  imports: [ReactiveFormsModule, RouterLink, FieldError, Icon, DateField],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './nuevo-colaborador.page.html',
 })
@@ -28,6 +30,17 @@ export class NuevoColaboradorPage {
   private readonly router = inject(Router);
   protected readonly session = inject(SessionStore);
   protected readonly banks = BANKS;
+
+  /** Provisional ranges, open question #20 (FRD-09 §5). */
+  private readonly today = todayInPanama();
+  protected readonly birthRange = {
+    min: '1930-01-01',
+    max: addYears(this.today, -14),
+  };
+  protected readonly hireRange = {
+    min: '1950-01-01',
+    max: addDays(this.today, 90),
+  };
 
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -62,6 +75,12 @@ export class NuevoColaboradorPage {
 
   protected async submit() {
     const errors = clientErrors(this.form.getRawValue());
+    // The date fields' own problems (incomplete, impossible, out of range)
+    // win over «required»: their value is empty but the text is not.
+    for (const key of ['birthDate', 'hireDate'] as const) {
+      const message = this.form.controls[key].errors?.['date'];
+      if (message) errors[key] = message;
+    }
     this.fieldErrors.set(errors);
     if (Object.keys(errors).length) {
       this.error.set('Revisa los datos marcados.');
