@@ -17,7 +17,7 @@
 }
 .section-title {
   margin: 0;
-  font: 600 16px/24px var(--font-display);
+  font: var(--text-subheading);
   color: var(--secondary);
 }
 .muted {
@@ -41,7 +41,8 @@
 }
 .link-row .pt-input {
   flex: 1 1 320px;
-  font-size: 13px;
+  font: var(--text-small);
+  font-family: var(--font-mono);
 }
 .nested {
   margin-left: var(--space-6);
@@ -67,5 +68,5 @@
   margin-left: auto;
 }
 dialog.pt-dialog::backdrop {
-  background: rgba(10, 33, 41, 0.48);
+  background: var(--scrim);
 }

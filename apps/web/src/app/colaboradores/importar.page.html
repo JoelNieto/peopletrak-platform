@@ -4,8 +4,7 @@
 <header>
   <h1 class="pt-page-title">Importar desde Excel</h1>
   <p class="pt-page-subtitle">
-    {{ company()?.legalName }} · trae a tu equipo con sus salarios, cuentas y
-    fechas de ingreso.
+    Trae a tu equipo con sus salarios, cuentas y fechas de ingreso.
   </p>
 </header>
 
@@ -16,7 +15,9 @@
 </div>
 } @if (result(); as r) {
 <section class="pt-card done" aria-live="polite">
-  <span class="pt-empty-icon"><pt-icon name="check" [size]="26" /></span>
+  <span class="pt-empty-icon done-icon"
+    ><pt-icon name="check" [size]="24"
+  /></span>
   <h2 class="pt-card-title">
     Importamos {{ fmtInt(r.imported ?? 0) }} colaboradores
   </h2>

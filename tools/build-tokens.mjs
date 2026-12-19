@@ -37,12 +37,21 @@ function block(theme) {
     }
   }
   if (theme === base) {
-    for (const family of ['spacing', 'radius']) {
+    for (const family of ['spacing', 'radius', 'layout']) {
       for (const t of tokens[family]?.tokens ?? [])
         lines.push(`  --${t.name}: ${t.value};`);
     }
     for (const [name, stack] of Object.entries(tokens.type.families)) {
       lines.push(`  --font-${name}: ${stack};`);
+    }
+    // One `font` shorthand per type style, so components use the scale:
+    // `font: var(--text-label)`.
+    for (const group of tokens.type.groups) {
+      for (const s of group.styles) {
+        lines.push(
+          `  --text-${s.name}: ${s.fontWeight} ${s.fontSize}/${s.lineHeight} var(--font-${group.family});`,
+        );
+      }
     }
   }
   return lines.join('\n');
@@ -59,13 +68,9 @@ css += '\n/* Type styles */\n';
 for (const group of tokens.type.groups) {
   for (const s of group.styles) {
     const decl = [
-      `font-family: var(--font-${group.family})`,
-      `font-size: ${s.fontSize}`,
-      `line-height: ${s.lineHeight}`,
-      `font-weight: ${s.fontWeight}`,
+      `font: var(--text-${s.name})`,
       s.letterSpacing ? `letter-spacing: ${s.letterSpacing}` : null,
-      group.family === 'mono' ? 'font-variant-numeric: tabular-nums' : null,
-      s.name === 'overline' ? 'text-transform: uppercase' : null,
+      group.tabular ? 'font-variant-numeric: tabular-nums' : null,
     ].filter(Boolean);
     css += `.pt-text-${s.name} { ${decl.join('; ')}; }\n`;
   }

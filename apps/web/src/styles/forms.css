@@ -24,7 +24,7 @@
 .pt-form-section > legend {
   padding: 0;
   margin-bottom: var(--space-4);
-  font: 600 16px/24px var(--font-display);
+  font: var(--text-subheading);
   color: var(--secondary);
 }
 .pt-form-actions {
@@ -52,20 +52,20 @@
   display: none;
 }
 .pt-input-code {
+  font: var(--text-figure-lg);
   font-family: var(--font-mono);
   letter-spacing: 0.3em;
-  font-size: 20px;
   text-align: center;
   height: 48px;
 }
 .form-card {
   margin-top: var(--space-6);
-  max-width: 880px;
+  max-width: var(--page-form);
   gap: var(--space-8);
 }
 .breadcrumb {
   margin-bottom: var(--space-2);
-  font-size: 13px;
+  font: var(--text-small);
   color: var(--ink-muted);
 }
 .breadcrumb a {

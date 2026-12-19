@@ -179,7 +179,9 @@ describe('ColaboradoresPage', () => {
       },
     );
     expect(el.textContent).toContain('Aún no hay colaboradores');
-    expect(el.textContent).toContain('Agregar uno');
+    const actions = el.querySelector('.pt-empty-actions');
+    expect(actions?.textContent).toContain('Agregar colaborador');
+    expect(actions?.textContent).toContain('Importar Excel');
   });
 
   it('shows the empty tab state when others have employees', async () => {

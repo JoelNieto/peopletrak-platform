@@ -32,12 +32,12 @@ a:hover {
 
 .pt-page-title {
   margin: 0;
-  font: 700 32px/40px var(--font-display);
+  font: var(--text-title);
   letter-spacing: -0.01em;
   color: var(--secondary);
 }
 .pt-page-subtitle {
-  margin: 4px 0 0;
+  margin: var(--space-1) 0 0;
   color: var(--ink-muted);
-  font-size: 14px;
+  font: var(--text-body);
 }

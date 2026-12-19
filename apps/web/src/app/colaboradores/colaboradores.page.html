@@ -3,8 +3,8 @@
     <h1 class="pt-page-title">Colaboradores</h1>
     <p class="pt-page-subtitle">
       @if (meta(); as m) {
-      <span class="pt-num">{{ fmtInt(m.counts.activos) }}</span> activos · } {{
-      company()?.legalName }}
+      <span class="pt-num">{{ fmtInt(m.counts.activos) }}</span>
+      {{ m.counts.activos === 1 ? 'activo' : 'activos' }} }
     </p>
   </div>
   @if (canManage()) {
@@ -150,14 +150,12 @@
       text="Agrega a tu equipo con su salario, cuenta bancaria y fecha de ingreso para calcular la primera planilla."
     >
       @if (canManage()) {
-      <div class="header-actions">
-        <a class="pt-btn pt-btn-secondary" routerLink="/colaboradores/importar"
-          >Importar Excel</a
-        >
-        <a class="pt-btn pt-btn-primary" routerLink="/colaboradores/nuevo"
-          >Agregar uno</a
-        >
-      </div>
+      <a class="pt-btn pt-btn-primary" routerLink="/colaboradores/nuevo"
+        >Agregar colaborador</a
+      >
+      <a class="pt-btn pt-btn-secondary" routerLink="/colaboradores/importar"
+        >Importar Excel</a
+      >
       }
     </pt-empty-state>
     } @else {
@@ -190,7 +188,7 @@
         <tr>
           <td>
             <strong>{{ e.firstName }} {{ e.lastName }}</strong>
-            <span class="pt-cell-sub pt-num">
+            <span class="pt-cell-sub pt-code">
               <span class="pt-visually-hidden"
                 >{{ e.idDocumentType === 'cedula' ? 'Cédula terminada en' :
                 'Pasaporte terminado en' }}</span

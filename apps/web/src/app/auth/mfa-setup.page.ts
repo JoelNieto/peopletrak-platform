@@ -73,7 +73,7 @@ type Step = 'password' | 'scan' | 'backup';
           ></div>
           <details class="manual">
             <summary>¿No puedes escanear? Escribe la clave</summary>
-            <code class="pt-num">{{ secret() }}</code>
+            <code class="pt-code">{{ secret() }}</code>
           </details>
           <form
             class="pt-form"
@@ -103,7 +103,7 @@ type Step = 'password' | 'scan' | 'backup';
           </form>
         }
         @case ('backup') {
-          <ul class="codes pt-num">
+          <ul class="codes pt-code">
             @for (c of backupCodes(); track c) {
               <li>{{ c }}</li>
             }
@@ -137,13 +137,14 @@ type Step = 'password' | 'scan' | 'backup';
     .qr :is(svg) {
       width: 200px;
       height: 200px;
+      /* Always white: scanners need a light quiet zone, also in dark mode. */
       background: #ffffff;
       border-radius: var(--radius-md);
     }
     .manual {
       margin-top: var(--space-4);
       color: var(--ink-muted);
-      font-size: 13px;
+      font: var(--text-small);
     }
     .manual code {
       display: block;
