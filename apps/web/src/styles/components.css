@@ -718,10 +718,6 @@ body {
   color: var(--on-brand-deep);
   text-decoration: none;
 }
-/* Links on brand-deep keep their own colour: the global a:hover teal is unreadable here. */
-.pt-sidenav-brand:hover {
-  color: var(--on-brand-deep);
-}
 .pt-sidenav-brand img {
   width: 28px;
   height: 28px;

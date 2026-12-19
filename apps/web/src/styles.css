@@ -14,10 +14,12 @@ body {
   min-height: 100%;
 }
 
-a {
+/* Default link colours carry no specificity (:where), so any component class
+   wins: a link styled as a button (.pt-btn-primary) keeps its own colours. */
+:where(a) {
   color: var(--primary);
 }
-a:hover {
+:where(a:hover) {
   color: var(--primary-hover);
 }
 

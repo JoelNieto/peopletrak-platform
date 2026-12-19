@@ -63,8 +63,7 @@
   outline: 2px solid var(--nav-accent);
   outline-offset: 2px;
 }
-.company-empty,
-.company-empty:hover {
+.company-empty {
   color: var(--on-brand-deep);
   font-weight: 600;
 }
