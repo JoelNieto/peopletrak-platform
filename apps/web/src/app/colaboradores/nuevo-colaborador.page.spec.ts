@@ -192,3 +192,128 @@ describe('NuevoColaboradorPage', () => {
     ctrl.expectNone(() => true);
   });
 });
+
+describe('NuevoColaboradorPage, editing (FR-COL-17)', () => {
+  const BASE = '/api/v1/companies/c1/employees/e1';
+  let ctrl: HttpTestingController;
+  let navigate: ReturnType<typeof vi.spyOn>;
+
+  async function edit() {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: SessionStore,
+          useValue: { activeCompany: () => ({ id: 'c1' }) },
+        },
+      ],
+    });
+    ctrl = TestBed.inject(HttpTestingController);
+    navigate = vi
+      .spyOn(TestBed.inject(Router), 'navigate')
+      .mockResolvedValue(true);
+    const fixture = TestBed.createComponent(NuevoColaboradorPage);
+    fixture.componentRef.setInput('id', 'e1');
+    const el = fixture.nativeElement as HTMLElement;
+    const settle = async () => {
+      // The load awaits plain promises, which Angular does not track.
+      await new Promise((r) => setTimeout(r));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    fixture.detectChanges();
+    await Promise.resolve();
+    return { el, settle };
+  }
+  afterEach(() => ctrl.verify());
+
+  const detail = {
+    id: 'e1',
+    firstName: 'María',
+    lastName: 'González',
+    idDocumentType: 'cedula',
+    idDocument: '•••1450',
+    socialSecurityNumber: null,
+    birthDate: '1992-06-14',
+    sex: 'F',
+    nationality: 'Panameña',
+    hireDate: '2021-03-12',
+    position: 'Analista contable',
+    department: 'Contabilidad',
+    contractType: 'indefinido',
+    weeklyHours: 48,
+    bankCode: 'BANCO_GENERAL',
+    bankAccountType: 'ahorros',
+    bankAccount: '•••2100',
+    status: 'activo',
+    terminationDate: null,
+    monthlySalary: '1850.00',
+    salarySince: '2021-03-12',
+  };
+
+  it('fills the form with the full data and hides hire date, position and salary', async () => {
+    const { el, settle } = await edit();
+    expect(el.textContent).toContain('Cargando colaborador…');
+    ctrl.expectOne(BASE).flush({ data: detail });
+    ctrl.expectOne(`${BASE}/sensitive`).flush({
+      data: { idDocument: '8-812-1450', bankAccount: '040199482100' },
+    });
+    await settle();
+    expect(query(el, 'h1').textContent?.trim()).toBe('Editar colaborador');
+    expect(query<HTMLInputElement>(el, '#idDocument').value).toBe('8-812-1450');
+    expect(query<HTMLInputElement>(el, '#bankAccount').value).toBe(
+      '040199482100',
+    );
+    expect(query<HTMLSelectElement>(el, '#sex').value).toBe('F');
+    expect(query<HTMLInputElement>(el, '#birthDate').value).toBe('14/06/1992');
+    for (const id of ['hireDate', 'position', 'monthlySalary'])
+      expect(el.querySelector(`#${id}`), id).toBeNull();
+
+    query<HTMLInputElement>(el, '#department').value = 'Finanzas';
+    query(el, '#department').dispatchEvent(new Event('input'));
+    query<HTMLInputElement>(el, '#socialSecurityNumber').value = '';
+    query(el, 'form').dispatchEvent(new Event('submit'));
+    await settle();
+    const req = ctrl.expectOne(BASE);
+    expect(req.request.method).toBe('PATCH');
+    expect(req.request.body).toEqual({
+      firstName: 'María',
+      lastName: 'González',
+      idDocumentType: 'cedula',
+      idDocument: '8-812-1450',
+      birthDate: '1992-06-14',
+      sex: 'F',
+      nationality: 'Panameña',
+      department: 'Finanzas',
+      weeklyHours: 48,
+      bankCode: 'BANCO_GENERAL',
+      bankAccountType: 'ahorros',
+      bankAccount: '040199482100',
+    });
+    req.flush({ data: detail });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(navigate).toHaveBeenCalledWith(['/colaboradores', 'e1'], {
+      queryParams: { editado: 1 },
+    });
+  });
+
+  it('says why the employee could not be loaded', async () => {
+    const { el, settle } = await edit();
+    ctrl.expectOne(BASE).flush({ data: detail });
+    ctrl
+      .expectOne(`${BASE}/sensitive`)
+      .flush(
+        { code: 'FORBIDDEN', message: 'No tienes permiso para esta acción.' },
+        { status: 403, statusText: 'Forbidden' },
+      );
+    await settle();
+    expect(query(el, '[role="alert"]').textContent?.trim()).toBe(
+      'No tienes permiso para esta acción.',
+    );
+    expect(el.querySelector('form')).toBeNull();
+  });
+});

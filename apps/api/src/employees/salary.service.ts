@@ -17,6 +17,7 @@ import {
 import { and, desc, eq, gte, inArray, max } from 'drizzle-orm';
 import type { MembershipContext } from '../auth/request-context';
 import { isUniqueViolation } from '../common/pg-errors';
+import { shortDate } from '../common/dates';
 import { assertCompanyAccess } from '../companies/companies.service';
 import { DB } from '../db/db.module';
 import type { SalaryChangeInput } from './employees.schemas';
@@ -91,7 +92,7 @@ export class SalaryService {
             code: 'VALIDATION_FAILED',
             message: 'Revisa los datos marcados.',
             fields: {
-              validFrom: `El cambio debe regir después del ingreso (${employee.hireDate}).`,
+              validFrom: `El cambio debe regir después del ingreso (${shortDate(employee.hireDate)}).`,
             },
           });
         }
@@ -109,9 +110,9 @@ export class SalaryService {
         if (closed.until && input.validFrom <= closed.until) {
           throw new ConflictException({
             code: 'SALARY_PERIOD_CLOSED',
-            message: `Ya hay una planilla aprobada hasta el ${closed.until}. El cambio debe regir después de esa fecha; lo anterior se corrige con un ajuste.`,
+            message: `Ya hay una planilla aprobada hasta el ${shortDate(closed.until)}. El cambio debe regir después de esa fecha; lo anterior se corrige con un ajuste.`,
             fields: {
-              validFrom: `Elige una fecha posterior al ${closed.until}.`,
+              validFrom: `Elige una fecha posterior al ${shortDate(closed.until)}.`,
             },
           });
         }

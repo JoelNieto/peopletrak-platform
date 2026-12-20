@@ -3,6 +3,7 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 import {
   type Database,
@@ -15,11 +16,13 @@ import {
   and,
   asc,
   count,
+  desc,
   eq,
   ilike,
   inArray,
   isNotNull,
   isNull,
+  lte,
   or,
   sql,
   type SQL,
@@ -34,6 +37,7 @@ import { assertCompanyAccess } from '../companies/companies.service';
 import type {
   CreateEmployeeInput,
   ListEmployeesQuery,
+  UpdateEmployeeInput,
 } from './employees.schemas';
 import {
   last4,
@@ -56,6 +60,40 @@ export interface EmployeeListItem {
   /** Salary in force today; null when the role may not see salaries. */
   monthlySalary: string | null;
   hasBankAccount: boolean;
+}
+
+/** One employee for the profile (expediente): masked, like listings (PRD: datos sensibles). */
+export interface EmployeeDetail {
+  id: string;
+  firstName: string;
+  lastName: string;
+  idDocumentType: 'cedula' | 'pasaporte';
+  /** Masked, e.g. "•••1450"; the full value only through `revealSensitive`. */
+  idDocument: string;
+  socialSecurityNumber: string | null;
+  birthDate: string | null;
+  sex: string | null;
+  nationality: string | null;
+  hireDate: string;
+  position: string;
+  department: string | null;
+  contractType: 'indefinido';
+  weeklyHours: number;
+  bankCode: string | null;
+  bankAccountType: 'ahorros' | 'corriente' | null;
+  /** Masked, e.g. "•••4821", or null without an account. */
+  bankAccount: string | null;
+  status: 'activo' | 'inactivo';
+  terminationDate: string | null;
+  /** Salary in force today and since when; null when the role may not see salaries. */
+  monthlySalary: string | null;
+  salarySince: string | null;
+}
+
+/** The unmasked document and account, for people with `datos_sensibles.ver`. */
+export interface EmployeeSensitive {
+  idDocument: string;
+  bankAccount: string | null;
 }
 
 export interface EmployeeListMeta {
@@ -196,7 +234,9 @@ export class EmployeesService {
   }
 
   /** Validates and normalises an employee; field errors use the input's keys. */
-  prepare(input: CreateEmployeeInput): PrepareResult {
+  prepare<T extends DocumentFields = CreateEmployeeInput>(
+    input: T,
+  ): PrepareResult<T> {
     const fields: Record<string, string> = {};
     const idDocument = normalizeIdDocument(
       input.idDocumentType,
@@ -348,18 +388,190 @@ export class EmployeesService {
       throw err;
     }
   }
+
+  async get(
+    m: MembershipContext,
+    companyId: string,
+    employeeId: string,
+  ): Promise<EmployeeDetail> {
+    return withTenant(this.db, m.organizationId, async (tx) => {
+      await assertCompanyAccess(tx, m, companyId);
+      return this.detail(tx, m, companyId, employeeId);
+    });
+  }
+
+  /** Full cédula and account; the controller audits every call. */
+  async revealSensitive(
+    m: MembershipContext,
+    companyId: string,
+    employeeId: string,
+  ): Promise<EmployeeSensitive> {
+    return withTenant(this.db, m.organizationId, async (tx) => {
+      await assertCompanyAccess(tx, m, companyId);
+      const row = await this.row(tx, companyId, employeeId);
+      return {
+        idDocument: this.crypto.decrypt(row.idDocumentEncrypted),
+        bankAccount: row.bankAccountEncrypted
+          ? this.crypto.decrypt(row.bankAccountEncrypted)
+          : null,
+      };
+    });
+  }
+
+  /**
+   * Replaces the editable data of an active employee (FR-COL-15). Returns the
+   * profile before and after, both masked, for the audit log.
+   */
+  async update(
+    m: MembershipContext,
+    companyId: string,
+    employeeId: string,
+    input: UpdateEmployeeInput,
+  ): Promise<{ before: EmployeeDetail; after: EmployeeDetail }> {
+    const prepared = this.prepare(input);
+    if (!prepared.ok) {
+      throw new BadRequestException({
+        code: 'VALIDATION_FAILED',
+        message: 'Revisa los datos marcados.',
+        fields: prepared.fields,
+      });
+    }
+    const { idDocument, idDocumentHash, bankAccount } = prepared.employee;
+    try {
+      return await withTenant(this.db, m.organizationId, async (tx) => {
+        await assertCompanyAccess(tx, m, companyId);
+        const before = await this.detail(tx, m, companyId, employeeId);
+        if (before.status !== 'activo') throw employeeInactive();
+        await tx
+          .update(employees)
+          .set({
+            firstName: input.firstName,
+            lastName: input.lastName,
+            idDocumentType: input.idDocumentType,
+            idDocumentEncrypted: this.crypto.encrypt(idDocument),
+            idDocumentHash,
+            idDocumentLast4: last4(idDocument),
+            socialSecurityNumber: input.socialSecurityNumber ?? null,
+            birthDate: input.birthDate ?? null,
+            sex: input.sex ?? null,
+            nationality: input.nationality ?? null,
+            department: input.department ?? null,
+            weeklyHours: input.weeklyHours,
+            bankCode: input.bankCode ?? null,
+            bankAccountType: input.bankAccountType ?? null,
+            bankAccountEncrypted: bankAccount
+              ? this.crypto.encrypt(bankAccount)
+              : null,
+            bankAccountLast4: bankAccount ? last4(bankAccount) : null,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(employees.id, employeeId),
+              eq(employees.companyId, companyId),
+            ),
+          );
+        const after = await this.detail(tx, m, companyId, employeeId);
+        return { before, after };
+      });
+    } catch (err) {
+      if (isUniqueViolation(err)) throw employeeExists();
+      throw err;
+    }
+  }
+
+  private async row(tx: Tx, companyId: string, employeeId: string) {
+    const [row] = await tx
+      .select()
+      .from(employees)
+      .where(
+        and(eq(employees.id, employeeId), eq(employees.companyId, companyId)),
+      );
+    if (!row) throw employeeNotFound();
+    return row;
+  }
+
+  private async detail(
+    tx: Tx,
+    m: MembershipContext,
+    companyId: string,
+    employeeId: string,
+  ): Promise<EmployeeDetail> {
+    const row = await this.row(tx, companyId, employeeId);
+    const [salary] = can(m.role, 'salarios.ver')
+      ? await tx
+          .select({
+            monthlySalary: employeeSalaryHistory.monthlySalary,
+            validFrom: employeeSalaryHistory.validFrom,
+          })
+          .from(employeeSalaryHistory)
+          .where(
+            and(
+              eq(employeeSalaryHistory.employeeId, employeeId),
+              lte(employeeSalaryHistory.validFrom, todayInPanama()),
+            ),
+          )
+          .orderBy(desc(employeeSalaryHistory.validFrom))
+          .limit(1)
+      : [];
+    return {
+      id: row.id,
+      firstName: row.firstName,
+      lastName: row.lastName,
+      idDocumentType: row.idDocumentType,
+      idDocument: mask(row.idDocumentLast4) ?? '',
+      socialSecurityNumber: row.socialSecurityNumber,
+      birthDate: row.birthDate,
+      sex: row.sex,
+      nationality: row.nationality,
+      hireDate: row.hireDate,
+      position: row.position,
+      department: row.department,
+      contractType: row.contractType,
+      weeklyHours: row.weeklyHours,
+      bankCode: row.bankCode,
+      bankAccountType: row.bankAccountType,
+      bankAccount: mask(row.bankAccountLast4),
+      status: row.status,
+      terminationDate: row.terminationDate,
+      monthlySalary: salary?.monthlySalary ?? null,
+      salarySince: salary?.validFrom ?? null,
+    };
+  }
 }
 
-export interface PreparedEmployee {
-  input: CreateEmployeeInput;
+type DocumentFields = Pick<
+  CreateEmployeeInput,
+  'idDocumentType' | 'idDocument' | 'bankAccount'
+>;
+
+export interface PreparedEmployee<
+  T extends DocumentFields = CreateEmployeeInput,
+> {
+  input: T;
   idDocument: string;
   idDocumentHash: string;
   bankAccount?: string;
 }
 
-export type PrepareResult =
-  | { ok: true; employee: PreparedEmployee }
+export type PrepareResult<T extends DocumentFields = CreateEmployeeInput> =
+  | { ok: true; employee: PreparedEmployee<T> }
   | { ok: false; fields: Record<string, string> };
+
+export function employeeNotFound() {
+  return new NotFoundException({
+    code: 'EMPLOYEE_NOT_FOUND',
+    message: 'No encontramos ese colaborador.',
+  });
+}
+
+export function employeeInactive() {
+  return new ConflictException({
+    code: 'EMPLOYEE_INACTIVE',
+    message:
+      'Este colaborador ya no está activo; sus datos no se pueden cambiar.',
+  });
+}
 
 export function employeeExists() {
   return new ConflictException({

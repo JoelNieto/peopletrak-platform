@@ -52,6 +52,49 @@ export interface EmployeeListItem {
   hasBankAccount: boolean;
 }
 
+/** One employee for the profile; cédula and account masked («•••1450»). */
+export interface EmployeeDetail {
+  id: string;
+  firstName: string;
+  lastName: string;
+  idDocumentType: 'cedula' | 'pasaporte';
+  idDocument: string;
+  socialSecurityNumber: string | null;
+  birthDate: string | null;
+  sex: 'F' | 'M' | null;
+  nationality: string | null;
+  hireDate: string;
+  position: string;
+  department: string | null;
+  contractType: 'indefinido';
+  weeklyHours: number;
+  bankCode: string | null;
+  bankAccountType: 'ahorros' | 'corriente' | null;
+  bankAccount: string | null;
+  status: 'activo' | 'inactivo';
+  terminationDate: string | null;
+  monthlySalary: string | null;
+  salarySince: string | null;
+}
+
+export interface EmployeeSensitive {
+  idDocument: string;
+  bankAccount: string | null;
+}
+
+export interface SalaryHistoryEntry {
+  id: string;
+  monthlySalary: string;
+  position: string;
+  validFrom: string;
+  reason: string | null;
+}
+
+export interface SalaryChangeResult {
+  entry: SalaryHistoryEntry;
+  reopenedRunIds: string[];
+}
+
 export interface EmployeeListMeta {
   page: number;
   pageSize: number;

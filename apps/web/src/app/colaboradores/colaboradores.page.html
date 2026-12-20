@@ -187,7 +187,9 @@
         @for (e of rows(); track e.id) {
         <tr>
           <td>
-            <strong>{{ e.firstName }} {{ e.lastName }}</strong>
+            <a class="employee-link" [routerLink]="['/colaboradores', e.id]"
+              ><strong>{{ e.firstName }} {{ e.lastName }}</strong></a
+            >
             <span class="pt-cell-sub pt-code">
               <span class="pt-visually-hidden"
                 >{{ e.idDocumentType === 'cedula' ? 'Cédula terminada en' :

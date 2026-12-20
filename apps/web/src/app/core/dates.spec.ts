@@ -9,6 +9,7 @@ import {
   monthGrid,
   parseDate,
   rangeProblem,
+  seniority,
   shortDate,
   todayInPanama,
   weekday,
@@ -78,5 +79,13 @@ describe('dates', () => {
       'La fecha debe ser hasta el 19 dic 2026.',
     );
     expect(rangeProblem('2026-06-01', '1950-01-01', '2026-12-19')).toBeNull();
+  });
+
+  it('says how long someone has worked', () => {
+    expect(seniority('2021-03-12', '2026-12-19')).toBe('5 años, 9 meses');
+    expect(seniority('2025-12-01', '2026-12-01')).toBe('1 año');
+    expect(seniority('2026-09-20', '2026-12-19')).toBe('2 meses');
+    expect(seniority('2026-11-19', '2026-12-19')).toBe('1 mes');
+    expect(seniority('2026-12-01', '2026-12-19')).toBe('menos de un mes');
   });
 });

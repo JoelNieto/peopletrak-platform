@@ -299,12 +299,17 @@ describe.skipIf(!base)('payroll runs (e2e)', () => {
       reason: 'Aumento',
     }).expect(409);
     expect(closed.body.code).toBe('SALARY_PERIOD_CLOSED');
+    expect(closed.body.message).toMatch(
+      /aprobada hasta el \d{1,2} [a-z]{3} \d{4}\./,
+    );
     const beforeHire = await post(`${path}/salary-changes`, rrhh, {
       monthlySalary: '2000',
       validFrom: '2020-01-01',
       reason: 'Aumento',
     }).expect(400);
-    expect(beforeHire.body.fields.validFrom).toMatch(/2021-03-12/);
+    expect(beforeHire.body.fields.validFrom).toBe(
+      'El cambio debe regir después del ingreso (12 mar 2021).',
+    );
     const noReason = await post(`${path}/salary-changes`, rrhh, {
       monthlySalary: '2000',
       validFrom: '2026-11-01',
