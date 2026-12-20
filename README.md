@@ -87,7 +87,8 @@ Las migraciones crean los roles `peopletrak_app` (sin `BYPASSRLS`) y
 `peopletrak_app` y abrir cada transacción con `withTenant(db, organizationId, …)`.
 
 ```bash
-DATABASE_URL=postgres://postgres:postgres@localhost:5432/peopletrak pnpm db:migrate
+pnpm db:migrate   # usa DATABASE_URL de apps/api/.env
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/peopletrak pnpm db:migrate   # otra base
 ```
 
 Usuario con el que se conecta la API (miembro de `peopletrak_app`, sin `BYPASSRLS`):
