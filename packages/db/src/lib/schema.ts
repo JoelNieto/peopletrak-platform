@@ -275,6 +275,13 @@ export const payrollRuns = pgTable(
     paidAt: date('paid_at'),
     /** Corrections after approval are adjustments in a later run, linked here. */
     adjustsRunId: uuid('adjusts_run_id'),
+    createdBy: text('created_by'),
+    submittedBy: text('submitted_by'),
+    submittedAt: timestamp('submitted_at', { withTimezone: true }),
+    /** Last time an approver sent the run back to draft, and why (required). */
+    returnedBy: text('returned_by'),
+    returnedAt: timestamp('returned_at', { withTimezone: true }),
+    returnComment: text('return_comment'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -284,6 +291,10 @@ export const payrollRuns = pgTable(
       t.companyId,
       t.periodStart,
     ),
+    // One regular run per company and period; adjustment runs are linked separately.
+    uniqueIndex('payroll_runs_regular_period_uq')
+      .on(t.organizationId, t.companyId, t.periodStart)
+      .where(sql`kind = 'regular' and adjusts_run_id is null`),
   ],
 );
 

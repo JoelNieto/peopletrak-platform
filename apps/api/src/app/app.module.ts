@@ -11,6 +11,7 @@ import { DbModule } from '../db/db.module';
 import { EmailService } from '../email/email.service';
 import { EmployeesController } from '../employees/employees.controller';
 import { EmployeesService } from '../employees/employees.service';
+import { SalaryService } from '../employees/salary.service';
 import { EmployeeImportController } from '../employees/import/import.controller';
 import { EmployeeImportService } from '../employees/import/import.service';
 import { HealthController } from '../health/health.controller';
@@ -21,6 +22,11 @@ import {
 } from '../members/members.controller';
 import { MembersService } from '../members/members.service';
 import { PayrollController } from '../payroll/payroll.controller';
+import {
+  CompanyPayrollRunsController,
+  PayrollRunsController,
+} from '../payroll/payroll-runs.controller';
+import { PayrollRunsService } from '../payroll/payroll-runs.service';
 import { ConfigModule } from './config.module';
 
 @Module({
@@ -34,6 +40,8 @@ import { ConfigModule } from './config.module';
     EmployeeImportController,
     EmployeesController,
     PayrollController,
+    CompanyPayrollRunsController,
+    PayrollRunsController,
   ],
   providers: [
     { provide: APP_INTERCEPTOR, useClass: EnvelopeInterceptor },
@@ -46,9 +54,11 @@ import { ConfigModule } from './config.module';
     AuditService,
     CompaniesService,
     EmployeesService,
+    SalaryService,
     MembersService,
     EmployeeImportService,
     EmailService,
+    PayrollRunsService,
   ],
 })
 export class AppModule {}

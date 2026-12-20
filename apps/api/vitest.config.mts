@@ -25,6 +25,8 @@ export default defineConfig(() => ({
       include: ['src/**/*.ts'],
       exclude: [
         'src/**/*.{spec,test}.ts',
+        // Shared setup for the e2e suites.
+        'src/**/*.testing.ts',
         // Bootstrap entry point: only wires the app, exercised by running it.
         'src/main.ts',
         // Dev-only seed script (its pure helpers in seed-helpers.ts are covered).

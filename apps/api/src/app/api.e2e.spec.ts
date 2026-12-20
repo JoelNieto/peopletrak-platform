@@ -8,7 +8,7 @@
 import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { prepareTestDatabase } from '@peopletrak/db';
-import { createHmac, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 import ExcelJS from 'exceljs';
 import request from 'supertest';
@@ -16,6 +16,7 @@ import type { App } from 'supertest/types';
 import { ConfigModule } from './config.module';
 import { configureApp } from './bootstrap';
 import { IMPORT_COLUMNS } from '../employees/import/columns';
+import { totpFromUri } from './e2e.testing';
 import type { AppConfig } from '../config';
 
 const base = process.env['TEST_DATABASE_URL'];
@@ -24,25 +25,6 @@ const MIGRATIONS = resolve(
   '../../../../packages/db/migrations',
 );
 const APP_ROLE = 'pt_api_test';
-
-/** RFC 6238 TOTP (SHA-1, 30 s, 6 digits) from an otpauth:// URI. */
-function totpFromUri(uri: string, now = Date.now()): string {
-  const secret = new URL(uri).searchParams.get('secret') ?? '';
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  let bits = '';
-  for (const c of secret.replace(/=+$/, '').toUpperCase()) {
-    bits += alphabet.indexOf(c).toString(2).padStart(5, '0');
-  }
-  const key = Buffer.from(
-    bits.match(/.{8}/g)?.map((b) => parseInt(b, 2)) ?? [],
-  );
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(now / 1000 / 30)));
-  const h = createHmac('sha1', key).update(counter).digest();
-  const offset = h[h.length - 1] & 0xf;
-  const code = (h.readUInt32BE(offset) & 0x7fffffff) % 1_000_000;
-  return String(code).padStart(6, '0');
-}
 
 describe.skipIf(!base)('API (e2e)', () => {
   let app: NestExpressApplication;

@@ -23,6 +23,15 @@ const optionalText = (max: number) =>
     .optional()
     .transform((v) => (v ? v : undefined));
 
+const monthlySalary = z
+  .string()
+  .trim()
+  .regex(
+    /^\d{1,7}(\.\d{1,2})?$/,
+    'Escribe el salario mensual, por ejemplo 950.00.',
+  )
+  .refine((v) => Number(v) > 0, 'El salario debe ser mayor que cero.');
+
 export const listEmployeesQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
@@ -48,14 +57,7 @@ export const createEmployeeSchema = z
     position: z.string().trim().min(1, 'Escribe el cargo.').max(80),
     department: optionalText(80),
     weeklyHours: z.coerce.number().int().min(1).max(48).default(48),
-    monthlySalary: z
-      .string()
-      .trim()
-      .regex(
-        /^\d{1,7}(\.\d{1,2})?$/,
-        'Escribe el salario mensual, por ejemplo 950.00.',
-      )
-      .refine((v) => Number(v) > 0, 'El salario debe ser mayor que cero.'),
+    monthlySalary,
     bankCode: optionalText(40).refine(
       (v) => v === undefined || isBankCode(v),
       'Elige un banco de la lista.',
@@ -68,3 +70,15 @@ export const createEmployeeSchema = z
     message: 'Indica el banco y el tipo de cuenta.',
   });
 export type CreateEmployeeInput = z.infer<typeof createEmployeeSchema>;
+
+export const salaryChangeSchema = z.object({
+  monthlySalary,
+  validFrom: isoDate,
+  position: optionalText(80),
+  reason: z
+    .string()
+    .trim()
+    .min(1, 'Explica el motivo del cambio.')
+    .max(200, 'Usa 200 caracteres o menos.'),
+});
+export type SalaryChangeInput = z.infer<typeof salaryChangeSchema>;
