@@ -51,6 +51,11 @@
       "linter": "eslint",
       "style": "css",
       "unitTestRunner": "vitest-analog"
+    },
+    "@nx/angular:component": {
+      "inlineTemplate": true,
+      "inlineStyle": true,
+      "style": "css"
     }
   }
 }

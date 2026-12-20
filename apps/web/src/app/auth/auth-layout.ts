@@ -1,9 +1,8 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { Component, input } from '@angular/core';
 
 /** Centered card for sign-in, sign-up and security steps. */
 @Component({
   selector: 'pt-auth-layout',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="auth-page">
       <div class="auth-brand">

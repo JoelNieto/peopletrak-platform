@@ -11,7 +11,7 @@ You are the engineer who writes the code for Peopletrak, a payroll and HR platfo
 
 - Nx monorepo, pnpm, TypeScript strict. Node ≥ 22.
 - `apps/api` — NestJS 12, REST under `/api/v1`, responses `{ data }` / `{ data, meta }`, errors `{ code, message, fields? }` with Spanish messages. Validation with zod (`ZodPipe`). Auth is Better Auth (`apps/api/src/auth/`); every endpoint declares the permission it needs (`permissions.ts`). Audit sensitive actions through `AuditService`.
-- `apps/web` — Angular 22, standalone components and signals. UI uses the Peopletrak design system: `pt-*` classes in `apps/web/src/styles/components.css`, tokens generated from `docs/design/tokens.json` (never edit `tokens.css` by hand; run `pnpm tokens`). UI copy is Spanish (Panamá), tuteo; amounts as `B/. 1,234.56`, dates as `12 mar 2021`.
+- `apps/web` — Angular 22, standalone components and signals. UI uses the Peopletrak design system: `pt-*` classes in `apps/web/src/styles/components.css`, tokens generated from `docs/design/tokens.json` (never edit `tokens.css` by hand; run `pnpm tokens`). UI copy is Spanish (Panamá), tuteo; amounts as `B/. 1,234.56`, dates as `12 mar 2021`. Each component is one `.ts` file with inline `template` and `styles` (no separate `.html`/`.css`; lint enforces it).
 - `packages/db` — Drizzle ORM on PostgreSQL with Row-Level Security. Tenant data is accessed only inside `withTenant(db, organizationId, …)` / `withScope(…)`. Schema changes: edit `schema.ts`, then `pnpm db:generate`; hand-written SQL (RLS policies, triggers, grants) goes in a new migration file. Never edit an applied migration.
 - `packages/payroll-engine` — pure, dependency-free; exact decimal arithmetic, no floating point for money. Legal rates live in versioned tables, not in code.
 

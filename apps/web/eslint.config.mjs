@@ -16,6 +16,16 @@ const eslintConfig = [
           style: 'camelCase',
         },
       ],
+      // One file per component: template and styles inline (team convention).
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "Decorator[expression.callee.name='Component'] Property[key.name=/^(templateUrl|styleUrls?)$/]",
+          message:
+            'Keep each component in one file: use `template` and `styles` instead of separate .html and .css files.',
+        },
+      ],
       '@angular-eslint/component-selector': [
         'error',
         {

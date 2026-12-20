@@ -1,10 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  input,
-  signal,
-} from '@angular/core';
+import { Component, inject, input, signal } from '@angular/core';
 import {
   NonNullableFormBuilder,
   ReactiveFormsModule,
@@ -17,7 +11,6 @@ import { AuthLayout } from './auth-layout';
 @Component({
   selector: 'pt-sign-in',
   imports: [AuthLayout, ReactiveFormsModule, RouterLink],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (step() === 'password') {
       <pt-auth-layout

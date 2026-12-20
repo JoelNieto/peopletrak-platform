@@ -1,9 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  signal,
-} from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import {
   NonNullableFormBuilder,
   ReactiveFormsModule,
@@ -21,7 +16,6 @@ type Step = 'password' | 'scan' | 'backup';
 @Component({
   selector: 'pt-mfa-setup',
   imports: [AuthLayout, ReactiveFormsModule],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <pt-auth-layout
       title="Activa la verificación en dos pasos"

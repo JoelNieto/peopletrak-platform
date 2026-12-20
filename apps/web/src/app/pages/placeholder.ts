@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { Component, input } from '@angular/core';
 import { EmptyState } from '../ui/empty-state';
 import type { IconName } from '../ui/icon';
 
@@ -6,7 +6,6 @@ import type { IconName } from '../ui/icon';
 @Component({
   selector: 'pt-placeholder',
   imports: [EmptyState],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header>
       <h1 class="pt-page-title">{{ title() }}</h1>

@@ -1,6 +1,5 @@
 import { HttpClient } from '@angular/common/http';
 import {
-  ChangeDetectionStrategy,
   Component,
   computed,
   effect,
@@ -31,8 +30,355 @@ import { Icon } from '../ui/icon';
 @Component({
   selector: 'pt-nuevo-colaborador',
   imports: [ReactiveFormsModule, RouterLink, FieldError, Icon, DateField],
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  templateUrl: './nuevo-colaborador.page.html',
+  template: `
+    @if (editing()) {
+      <nav aria-label="Ruta" class="breadcrumb">
+        <a routerLink="/colaboradores">Colaboradores</a> /
+        <a [routerLink]="['/colaboradores', id()]">{{
+          current()
+            ? current()!.firstName + ' ' + current()!.lastName
+            : 'Expediente'
+        }}</a>
+        / Editar
+      </nav>
+      <header>
+        <h1 class="pt-page-title">Editar colaborador</h1>
+        <p class="pt-page-subtitle">
+          El salario y el cargo se cambian desde «Cambiar salario», con fecha de
+          vigencia.
+        </p>
+      </header>
+    } @else {
+      <nav aria-label="Ruta" class="breadcrumb">
+        <a routerLink="/colaboradores">Colaboradores</a> / Nuevo
+      </nav>
+      <header>
+        <h1 class="pt-page-title">Agregar colaborador</h1>
+        <p class="pt-page-subtitle">Contrato por tiempo indefinido.</p>
+      </header>
+    }
+    @if (loadError(); as m) {
+      <div class="pt-alert pt-alert-danger" role="alert">
+        <p class="pt-alert-text">{{ m }}</p>
+      </div>
+    } @else if (!editing() || current()) {
+      <form
+        class="pt-card pt-form form-card"
+        [formGroup]="form"
+        (ngSubmit)="submit()"
+        novalidate
+      >
+        @if (error()) {
+          <div class="pt-alert pt-alert-danger" role="alert">
+            <p class="pt-alert-text">{{ error() }}</p>
+          </div>
+        }
+
+        <fieldset class="pt-form-section">
+          <legend>Identidad</legend>
+          <div class="pt-form-grid">
+            <div class="pt-field">
+              <label class="pt-label pt-required" for="firstName">Nombre</label>
+              <input
+                id="firstName"
+                class="pt-input"
+                formControlName="firstName"
+                autocomplete="off"
+                [attr.aria-invalid]="!!err('firstName')"
+                [attr.aria-describedby]="
+                  err('firstName') ? 'firstName-error' : null
+                "
+              />
+              @if (err('firstName'); as m) {
+                <pt-field-error id="firstName-error" [message]="m" />
+              }
+            </div>
+            <div class="pt-field">
+              <label class="pt-label pt-required" for="lastName"
+                >Apellido</label
+              >
+              <input
+                id="lastName"
+                class="pt-input"
+                formControlName="lastName"
+                autocomplete="off"
+                [attr.aria-invalid]="!!err('lastName')"
+                [attr.aria-describedby]="
+                  err('lastName') ? 'lastName-error' : null
+                "
+              />
+              @if (err('lastName'); as m) {
+                <pt-field-error id="lastName-error" [message]="m" />
+              }
+            </div>
+          </div>
+          <div class="pt-form-grid">
+            <div class="pt-field">
+              <label class="pt-label" for="idDocumentType">Documento</label>
+              <span class="pt-select-wrap">
+                <select
+                  id="idDocumentType"
+                  class="pt-select"
+                  formControlName="idDocumentType"
+                >
+                  <option value="cedula">Cédula</option>
+                  <option value="pasaporte">Pasaporte</option>
+                </select>
+                <pt-icon name="chevronDown" />
+              </span>
+            </div>
+            <div class="pt-field">
+              <label class="pt-label pt-required" for="idDocument"
+                >Número</label
+              >
+              <input
+                id="idDocument"
+                class="pt-input pt-code"
+                formControlName="idDocument"
+                autocomplete="off"
+                placeholder="8-123-4567"
+                [attr.aria-invalid]="!!err('idDocument')"
+                [attr.aria-describedby]="
+                  err('idDocument') ? 'idDocument-error' : 'idDocument-hint'
+                "
+              />
+              @if (err('idDocument'); as m) {
+                <pt-field-error id="idDocument-error" [message]="m" />
+              } @else {
+                <span class="pt-hint" id="idDocument-hint"
+                  >Se guarda cifrado; en listados solo verás los últimos
+                  4.</span
+                >
+              }
+            </div>
+            <div class="pt-field">
+              <label class="pt-label" for="socialSecurityNumber"
+                >Número de seguro social</label
+              >
+              <input
+                id="socialSecurityNumber"
+                class="pt-input pt-code"
+                formControlName="socialSecurityNumber"
+                autocomplete="off"
+              />
+            </div>
+            <div class="pt-field">
+              <label class="pt-label" for="sex">Sexo</label>
+              <span class="pt-select-wrap">
+                <select id="sex" class="pt-select" formControlName="sex">
+                  <option value="">Sin indicar</option>
+                  <option value="F">Femenino</option>
+                  <option value="M">Masculino</option>
+                </select>
+                <pt-icon name="chevronDown" />
+              </span>
+            </div>
+            <div class="pt-field">
+              <label class="pt-label" for="nationality">Nacionalidad</label>
+              <input
+                id="nationality"
+                class="pt-input"
+                formControlName="nationality"
+                autocomplete="off"
+              />
+            </div>
+            <div class="pt-field">
+              <label class="pt-label" for="birthDate"
+                >Fecha de nacimiento</label
+              >
+              <pt-date-field
+                inputId="birthDate"
+                label="Fecha de nacimiento"
+                formControlName="birthDate"
+                [min]="birthRange.min"
+                [max]="birthRange.max"
+                [error]="err('birthDate')"
+              />
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="pt-form-section">
+          <legend>Contrato</legend>
+          <div class="pt-form-grid">
+            @if (!editing()) {
+              <div class="pt-field">
+                <label class="pt-label pt-required" for="hireDate"
+                  >Fecha de ingreso</label
+                >
+                <pt-date-field
+                  inputId="hireDate"
+                  label="Fecha de ingreso"
+                  formControlName="hireDate"
+                  [min]="hireRange.min"
+                  [max]="hireRange.max"
+                  [error]="err('hireDate')"
+                />
+              </div>
+              <div class="pt-field">
+                <label class="pt-label pt-required" for="position">Cargo</label>
+                <input
+                  id="position"
+                  class="pt-input"
+                  formControlName="position"
+                  [attr.aria-invalid]="!!err('position')"
+                  [attr.aria-describedby]="
+                    err('position') ? 'position-error' : null
+                  "
+                />
+                @if (err('position'); as m) {
+                  <pt-field-error id="position-error" [message]="m" />
+                }
+              </div>
+            }
+            <div class="pt-field">
+              <label class="pt-label" for="department">Departamento</label>
+              <input
+                id="department"
+                class="pt-input"
+                formControlName="department"
+              />
+            </div>
+          </div>
+          <div class="pt-form-grid">
+            @if (!editing()) {
+              <div class="pt-field">
+                <label class="pt-label pt-required" for="monthlySalary"
+                  >Salario mensual</label
+                >
+                <span class="pt-input-affix">
+                  <span class="pt-affix" aria-hidden="true">B/.</span>
+                  <input
+                    id="monthlySalary"
+                    class="pt-input pt-input-num"
+                    formControlName="monthlySalary"
+                    inputmode="decimal"
+                    aria-label="Salario mensual en balboas"
+                    [attr.aria-invalid]="!!err('monthlySalary')"
+                    [attr.aria-describedby]="
+                      err('monthlySalary') ? 'monthlySalary-error' : null
+                    "
+                  />
+                </span>
+                @if (err('monthlySalary'); as m) {
+                  <pt-field-error id="monthlySalary-error" [message]="m" />
+                }
+              </div>
+            }
+            <div class="pt-field">
+              <label class="pt-label pt-required" for="weeklyHours"
+                >Horas semanales</label
+              >
+              <input
+                id="weeklyHours"
+                class="pt-input pt-input-num"
+                type="number"
+                min="1"
+                max="48"
+                formControlName="weeklyHours"
+              />
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="pt-form-section">
+          <legend>Pago</legend>
+          <p class="pt-hint" style="margin: calc(-1 * var(--space-2)) 0 0">
+            Sin cuenta, el colaborador aparecerá en «Datos incompletos» y no
+            entrará en el archivo ACH.
+          </p>
+          <div class="pt-form-grid">
+            <div class="pt-field">
+              <label class="pt-label" for="bankCode">Banco</label>
+              <span class="pt-select-wrap">
+                <select
+                  id="bankCode"
+                  class="pt-select"
+                  formControlName="bankCode"
+                  [attr.aria-invalid]="!!err('bankCode')"
+                  [attr.aria-describedby]="
+                    err('bankCode') ? 'bankCode-error' : null
+                  "
+                >
+                  <option value="">Elige un banco</option>
+                  @for (b of banks; track b.code) {
+                    <option [value]="b.code">{{ b.name }}</option>
+                  }
+                </select>
+                <pt-icon name="chevronDown" />
+              </span>
+              @if (err('bankCode'); as m) {
+                <pt-field-error id="bankCode-error" [message]="m" />
+              }
+            </div>
+            <div class="pt-field">
+              <label class="pt-label" for="bankAccountType"
+                >Tipo de cuenta</label
+              >
+              <span class="pt-select-wrap">
+                <select
+                  id="bankAccountType"
+                  class="pt-select"
+                  formControlName="bankAccountType"
+                >
+                  <option value="">Elige el tipo</option>
+                  <option value="ahorros">Ahorros</option>
+                  <option value="corriente">Corriente</option>
+                </select>
+                <pt-icon name="chevronDown" />
+              </span>
+            </div>
+            <div class="pt-field">
+              <label class="pt-label" for="bankAccount">Número de cuenta</label>
+              <input
+                id="bankAccount"
+                class="pt-input pt-code"
+                formControlName="bankAccount"
+                inputmode="numeric"
+                autocomplete="off"
+                [attr.aria-invalid]="!!err('bankAccount')"
+                [attr.aria-describedby]="
+                  err('bankAccount') ? 'bankAccount-error' : null
+                "
+              />
+              @if (err('bankAccount'); as m) {
+                <pt-field-error id="bankAccount-error" [message]="m" />
+              }
+            </div>
+          </div>
+        </fieldset>
+
+        <div class="pt-form-actions">
+          @if (editing()) {
+            <a
+              class="pt-btn pt-btn-secondary"
+              [routerLink]="['/colaboradores', id()]"
+              >Cancelar</a
+            >
+          } @else {
+            <a class="pt-btn pt-btn-secondary" routerLink="/colaboradores"
+              >Cancelar</a
+            >
+          }
+          <button
+            class="pt-btn pt-btn-primary"
+            type="submit"
+            [disabled]="busy()"
+          >
+            @if (busy()) {
+              Guardando…
+            } @else if (editing()) {
+              Guardar cambios
+            } @else {
+              Agregar colaborador
+            }
+          </button>
+        </div>
+      </form>
+    } @else {
+      <p class="pt-hint" aria-busy="true">Cargando colaborador…</p>
+    }
+  `,
 })
 /**
  * Adds an employee (FR-COL-07) or, under `/colaboradores/:id/editar`, edits
