@@ -2,8 +2,12 @@ import { HttpClient } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
+  effect,
   inject,
+  input,
   signal,
+  untracked,
 } from '@angular/core';
 import {
   NonNullableFormBuilder,
@@ -13,6 +17,11 @@ import {
 import { Router, RouterLink } from '@angular/router';
 import { BANKS } from '@peopletrak/catalogs';
 import { firstValueFrom } from 'rxjs';
+import type {
+  EmployeeDetail,
+  EmployeeSensitive,
+  Envelope,
+} from '../core/api.types';
 import { addDays, addYears, todayInPanama } from '../core/dates';
 import { SessionStore, toUserFacing } from '../core/session.store';
 import { DateField } from '../ui/date-field';
@@ -25,8 +34,19 @@ import { Icon } from '../ui/icon';
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './nuevo-colaborador.page.html',
 })
+/**
+ * Adds an employee (FR-COL-07) or, under `/colaboradores/:id/editar`, edits
+ * one (FR-COL-17). Editing leaves out what has its own dated flow: hire date,
+ * position and salary.
+ */
 export class NuevoColaboradorPage {
   private readonly http = inject(HttpClient);
+  /** Route parameter `:id`: set only when editing. */
+  readonly id = input<string>();
+  protected readonly editing = computed(() => Boolean(this.id()));
+  /** Loaded employee when editing (masked data; the form holds the full values). */
+  protected readonly current = signal<EmployeeDetail | null>(null);
+  protected readonly loadError = signal<string | null>(null);
   private readonly router = inject(Router);
   protected readonly session = inject(SessionStore);
   protected readonly banks = BANKS;
@@ -53,6 +73,8 @@ export class NuevoColaboradorPage {
     idDocument: ['', Validators.required],
     socialSecurityNumber: [''],
     birthDate: [''],
+    sex: ['' as '' | 'F' | 'M'],
+    nationality: [''],
     hireDate: ['', Validators.required],
     position: ['', Validators.required],
     department: [''],
@@ -68,6 +90,49 @@ export class NuevoColaboradorPage {
     bankAccountType: [''],
     bankAccount: [''],
   });
+
+  constructor() {
+    effect(() => {
+      const id = this.id();
+      const company = this.session.activeCompany();
+      if (id && company) untracked(() => void this.load(company.id, id));
+    });
+  }
+
+  /** Fills the form with the employee, including the full cédula and account. */
+  private async load(companyId: string, id: string) {
+    const base = `/api/v1/companies/${companyId}/employees/${id}`;
+    try {
+      const [detail, sensitive] = await Promise.all([
+        firstValueFrom(this.http.get<Envelope<EmployeeDetail>>(base)),
+        firstValueFrom(
+          this.http.get<Envelope<EmployeeSensitive>>(`${base}/sensitive`),
+        ),
+      ]);
+      const e = detail.data;
+      this.current.set(e);
+      this.form.patchValue({
+        firstName: e.firstName,
+        lastName: e.lastName,
+        idDocumentType: e.idDocumentType,
+        idDocument: sensitive.data.idDocument,
+        socialSecurityNumber: e.socialSecurityNumber ?? '',
+        birthDate: e.birthDate ?? '',
+        sex: e.sex ?? '',
+        nationality: e.nationality ?? '',
+        hireDate: e.hireDate,
+        position: e.position,
+        department: e.department ?? '',
+        weeklyHours: e.weeklyHours,
+        monthlySalary: e.monthlySalary ?? '1',
+        bankCode: e.bankCode ?? '',
+        bankAccountType: e.bankAccountType ?? '',
+        bankAccount: sensitive.data.bankAccount ?? '',
+      });
+    } catch (err) {
+      this.loadError.set(toUserFacing(err).message);
+    }
+  }
 
   protected err(field: string): string | null {
     return this.fieldErrors()[field] ?? null;
@@ -97,6 +162,23 @@ export class NuevoColaboradorPage {
           ([, v]) => v !== '' && v !== null,
         ),
       );
+      const id = this.id();
+      if (id) {
+        // Editing sends every editable field: one left empty is cleared.
+        const editable = Object.fromEntries(
+          Object.entries(body).filter(([k]) => !NOT_EDITABLE.has(k)),
+        );
+        await firstValueFrom(
+          this.http.patch(
+            `/api/v1/companies/${company.id}/employees/${id}`,
+            editable,
+          ),
+        );
+        await this.router.navigate(['/colaboradores', id], {
+          queryParams: { editado: 1 },
+        });
+        return;
+      }
       await firstValueFrom(
         this.http.post(`/api/v1/companies/${company.id}/employees`, body),
       );
@@ -113,6 +195,9 @@ export class NuevoColaboradorPage {
     }
   }
 }
+
+/** Changed through their own dated flows, never through the edit form. */
+const NOT_EDITABLE = new Set(['hireDate', 'position', 'monthlySalary']);
 
 type FormValue = ReturnType<NuevoColaboradorPage['form']['getRawValue']>;
 

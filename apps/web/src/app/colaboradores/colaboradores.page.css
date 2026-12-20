@@ -63,3 +63,12 @@
     mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
   }
 }
+
+/* The name opens the profile; it reads as the row's title, not as a link. */
+.employee-link {
+  color: var(--ink);
+  text-decoration: none;
+}
+.employee-link:hover {
+  text-decoration: underline;
+}

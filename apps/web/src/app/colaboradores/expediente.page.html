@@ -1,0 +1,203 @@
+<nav aria-label="Ruta" class="breadcrumb">
+  <a routerLink="/colaboradores">Colaboradores</a> / {{ fullName() ||
+  'Expediente' }}
+</nav>
+
+@if (loadError(); as message) {
+<div class="pt-alert pt-alert-danger" role="alert">
+  <pt-icon name="warning" />
+  <p class="pt-alert-text">
+    {{ message }} <a routerLink="/colaboradores">Volver a colaboradores</a>
+  </p>
+</div>
+} @else if (e(); as e) {
+<header class="profile-head">
+  <span class="avatar" aria-hidden="true">{{ initials() }}</span>
+  <div class="profile-id">
+    <div class="profile-title">
+      <h1 class="pt-page-title">{{ fullName() }}</h1>
+      @if (e.status === 'inactivo') {
+      <span class="pt-badge">Inactivo</span>
+      } @else if (!e.bankAccount) {
+      <span class="pt-badge pt-badge-warning">Sin cuenta bancaria</span>
+      } @else {
+      <span class="pt-badge pt-badge-success">Activo</span>
+      }
+    </div>
+    <p class="pt-page-subtitle">
+      {{ e.position }}@if (e.department) { · {{ e.department }} } · desde
+      <span class="pt-num">{{ fmtDate(e.hireDate) }}</span> ({{ since() }})
+    </p>
+  </div>
+  @if (canManage() && active()) {
+  <div class="profile-actions">
+    <a class="pt-btn pt-btn-secondary" [routerLink]="['salario']"
+      >Cambiar salario</a
+    >
+    <a class="pt-btn pt-btn-secondary" [routerLink]="['editar']">Editar</a>
+  </div>
+  }
+</header>
+
+@if (notice(); as n) {
+<div class="pt-alert pt-alert-success" role="status">
+  <pt-icon name="check" />
+  <p class="pt-alert-text">{{ n }}</p>
+</div>
+}
+
+<div class="profile-grid">
+  <div class="profile-main">
+    <section class="pt-card" aria-labelledby="personal-title">
+      <div class="card-head">
+        <h2 id="personal-title" class="card-title">Datos personales</h2>
+        @if (canReveal()) { @if (sensitive()) {
+        <button
+          type="button"
+          class="pt-btn pt-btn-ghost pt-btn-sm"
+          (click)="hide()"
+        >
+          Ocultar datos
+        </button>
+        } @else {
+        <button
+          type="button"
+          class="pt-btn pt-btn-ghost pt-btn-sm"
+          [disabled]="revealing()"
+          (click)="reveal()"
+        >
+          {{ revealing() ? 'Mostrando…' : 'Mostrar cédula y cuenta' }}
+        </button>
+        } }
+      </div>
+      @if (revealError(); as m) {
+      <p class="pt-error" role="alert">{{ m }}</p>
+      }
+      <dl class="facts">
+        <div>
+          <dt>{{ e.idDocumentType === 'cedula' ? 'Cédula' : 'Pasaporte' }}</dt>
+          <dd class="pt-code">{{ sensitive()?.idDocument ?? e.idDocument }}</dd>
+        </div>
+        <div>
+          <dt>Seguro Social</dt>
+          <dd class="pt-code">{{ e.socialSecurityNumber ?? '—' }}</dd>
+        </div>
+        <div>
+          <dt>Fecha de nacimiento</dt>
+          <dd class="pt-num">{{ e.birthDate ? fmtDate(e.birthDate) : '—' }}</dd>
+        </div>
+        <div>
+          <dt>Sexo</dt>
+          <dd>{{ e.sex ? sexLabel[e.sex] : '—' }}</dd>
+        </div>
+        <div>
+          <dt>Nacionalidad</dt>
+          <dd>{{ e.nationality ?? '—' }}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="pt-card" aria-labelledby="contract-title">
+      <h2 id="contract-title" class="card-title">Contrato</h2>
+      <dl class="facts">
+        <div>
+          <dt>Tipo de contrato</dt>
+          <dd>Tiempo indefinido</dd>
+        </div>
+        <div>
+          <dt>Fecha de ingreso</dt>
+          <dd class="pt-num">{{ fmtDate(e.hireDate) }}</dd>
+        </div>
+        <div>
+          <dt>Cargo</dt>
+          <dd>{{ e.position }}</dd>
+        </div>
+        <div>
+          <dt>Departamento</dt>
+          <dd>{{ e.department ?? '—' }}</dd>
+        </div>
+        <div>
+          <dt>Jornada</dt>
+          <dd><span class="pt-num">{{ e.weeklyHours }}</span> h semanales</dd>
+        </div>
+        @if (showSalary() && e.monthlySalary) {
+        <div>
+          <dt>Salario mensual</dt>
+          <dd>
+            <span class="pt-num">{{ fmtBalboas(e.monthlySalary) }}</span>
+            @if (e.salarySince) {
+            <span class="fact-sub">desde {{ fmtDate(e.salarySince) }}</span>
+            }
+          </dd>
+        </div>
+        } @if (e.terminationDate) {
+        <div>
+          <dt>Fecha de salida</dt>
+          <dd class="pt-num">{{ fmtDate(e.terminationDate) }}</dd>
+        </div>
+        }
+      </dl>
+    </section>
+
+    <section class="pt-card" aria-labelledby="pay-title">
+      <h2 id="pay-title" class="card-title">Pago</h2>
+      @if (e.bankAccount) {
+      <dl class="facts">
+        <div>
+          <dt>Banco</dt>
+          <dd>{{ bankName() }}</dd>
+        </div>
+        <div>
+          <dt>
+            Cuenta {{ e.bankAccountType ?
+            accountLabel[e.bankAccountType].toLowerCase() : '' }}
+          </dt>
+          <dd class="pt-code">
+            {{ sensitive()?.bankAccount ?? e.bankAccount }}
+          </dd>
+        </div>
+      </dl>
+      } @else {
+      <p class="pt-hint">
+        Sin cuenta bancaria: no entrará en el archivo ACH hasta que la agregues.
+      </p>
+      }
+    </section>
+  </div>
+
+  @if (showSalary()) {
+  <section class="pt-card salary-card" aria-labelledby="salary-title">
+    <h2 id="salary-title" class="card-title">Historial de salario</h2>
+    @if (history.isLoading()) {
+    <p class="pt-hint">Cargando…</p>
+    } @else if (history.error()) {
+    <p class="pt-error" role="alert">No pudimos cargar el historial.</p>
+    } @else {
+    <ol class="salary-list">
+      @for (row of salaryRows(); track row.id) {
+      <li>
+        <div class="salary-line">
+          <span class="pt-num salary-amount"
+            >{{ fmtBalboas(row.monthlySalary) }}</span
+          >
+          @if (row.change; as c) {
+          <span class="salary-change pt-num" [class.up]="row.up">{{ c }}</span>
+          }
+        </div>
+        <span class="fact-sub"
+          ><span class="pt-num">{{ fmtDate(row.validFrom) }}</span>@if
+          (row.reason) { · {{ row.reason }} }</span
+        >
+        @if (row.positionChanged) {
+        <span class="fact-sub">Cargo: {{ row.position }}</span>
+        }
+      </li>
+      }
+    </ol>
+    }
+  </section>
+  }
+</div>
+} @else {
+<p class="pt-hint" aria-busy="true">Cargando expediente…</p>
+}

@@ -103,6 +103,33 @@ export const appRoutes: Route[] = [
             (m) => m.NuevoColaboradorPage,
           ),
       },
+      {
+        path: 'colaboradores/:id',
+        title: 'Expediente · Peopletrak',
+        canActivate: [companyGuard],
+        loadComponent: () =>
+          import('./colaboradores/expediente.page').then(
+            (m) => m.ExpedientePage,
+          ),
+      },
+      {
+        path: 'colaboradores/:id/editar',
+        title: 'Editar colaborador · Peopletrak',
+        canActivate: [companyGuard, permissionGuard('colaboradores.gestionar')],
+        loadComponent: () =>
+          import('./colaboradores/nuevo-colaborador.page').then(
+            (m) => m.NuevoColaboradorPage,
+          ),
+      },
+      {
+        path: 'colaboradores/:id/salario',
+        title: 'Cambiar salario · Peopletrak',
+        canActivate: [companyGuard, permissionGuard('colaboradores.gestionar')],
+        loadComponent: () =>
+          import('./colaboradores/cambiar-salario.page').then(
+            (m) => m.CambiarSalarioPage,
+          ),
+      },
       section('planillas', {
         title: 'Planillas',
         subtitle: 'Quincenal, mensual y décimo tercer mes.',

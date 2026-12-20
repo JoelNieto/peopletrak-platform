@@ -43,33 +43,53 @@ export const listEmployeesQuery = z.object({
 });
 export type ListEmployeesQuery = z.infer<typeof listEmployeesQuery>;
 
-export const createEmployeeSchema = z
-  .object({
-    firstName: z.string().trim().min(1, 'Escribe el nombre.').max(80),
-    lastName: z.string().trim().min(1, 'Escribe el apellido.').max(80),
-    idDocumentType: z.enum(['cedula', 'pasaporte']).default('cedula'),
-    idDocument: z.string().trim().min(1, 'Escribe la cédula o el pasaporte.'),
-    socialSecurityNumber: optionalText(20),
-    birthDate: isoDate.optional(),
-    sex: z.enum(['F', 'M']).optional(),
-    nationality: optionalText(60),
-    hireDate: isoDate,
-    position: z.string().trim().min(1, 'Escribe el cargo.').max(80),
-    department: optionalText(80),
-    weeklyHours: z.coerce.number().int().min(1).max(48).default(48),
-    monthlySalary,
-    bankCode: optionalText(40).refine(
-      (v) => v === undefined || isBankCode(v),
-      'Elige un banco de la lista.',
-    ),
-    bankAccountType: z.enum(['ahorros', 'corriente']).optional(),
-    bankAccount: optionalText(30),
-  })
-  .refine((e) => !e.bankAccount || (e.bankCode && e.bankAccountType), {
-    path: ['bankCode'],
-    message: 'Indica el banco y el tipo de cuenta.',
-  });
+const employeeFields = z.object({
+  firstName: z.string().trim().min(1, 'Escribe el nombre.').max(80),
+  lastName: z.string().trim().min(1, 'Escribe el apellido.').max(80),
+  idDocumentType: z.enum(['cedula', 'pasaporte']).default('cedula'),
+  idDocument: z.string().trim().min(1, 'Escribe la cédula o el pasaporte.'),
+  socialSecurityNumber: optionalText(20),
+  birthDate: isoDate.optional(),
+  sex: z.enum(['F', 'M']).optional(),
+  nationality: optionalText(60),
+  hireDate: isoDate,
+  position: z.string().trim().min(1, 'Escribe el cargo.').max(80),
+  department: optionalText(80),
+  weeklyHours: z.coerce.number().int().min(1).max(48).default(48),
+  monthlySalary,
+  bankCode: optionalText(40).refine(
+    (v) => v === undefined || isBankCode(v),
+    'Elige un banco de la lista.',
+  ),
+  bankAccountType: z.enum(['ahorros', 'corriente']).optional(),
+  bankAccount: optionalText(30),
+});
+
+const bankComplete = (e: {
+  bankAccount?: string;
+  bankCode?: string;
+  bankAccountType?: string;
+}) => !e.bankAccount || Boolean(e.bankCode && e.bankAccountType);
+const bankMessage = {
+  path: ['bankCode'],
+  message: 'Indica el banco y el tipo de cuenta.',
+};
+
+export const createEmployeeSchema = employeeFields.refine(
+  bankComplete,
+  bankMessage,
+);
 export type CreateEmployeeInput = z.infer<typeof createEmployeeSchema>;
+
+/**
+ * Editing replaces the employee's data, except what has its own dated flow:
+ * salary and position change through the salary history, the hire date is
+ * fixed (open question #23), and the status changes only by a settlement.
+ */
+export const updateEmployeeSchema = employeeFields
+  .omit({ hireDate: true, monthlySalary: true, position: true })
+  .refine(bankComplete, bankMessage);
+export type UpdateEmployeeInput = z.infer<typeof updateEmployeeSchema>;
 
 export const salaryChangeSchema = z.object({
   monthlySalary,

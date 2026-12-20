@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
 } from '@nestjs/common';
@@ -22,6 +23,8 @@ import {
   listEmployeesQuery,
   type SalaryChangeInput,
   salaryChangeSchema,
+  type UpdateEmployeeInput,
+  updateEmployeeSchema,
 } from './employees.schemas';
 import { EmployeesService } from './employees.service';
 import { SalaryService } from './salary.service';
@@ -68,6 +71,62 @@ export class EmployeesController {
       after: { ...employee, companyId: id },
     });
     return employee;
+  }
+
+  @Get(':employeeId')
+  @RequirePermission('colaboradores.ver')
+  get(
+    @Ctx() ctx: RequestContext,
+    @Param('companyId', companyId) id: string,
+    @Param('employeeId', uuid) employeeId: string,
+  ) {
+    return this.employees.get(tenantOf(ctx), id, employeeId);
+  }
+
+  /** Full cédula and bank account; every reveal is audited (PRD: datos sensibles). */
+  @Get(':employeeId/sensitive')
+  @RequirePermission('datos_sensibles.ver')
+  async sensitive(
+    @Ctx() ctx: RequestContext,
+    @Param('companyId', companyId) id: string,
+    @Param('employeeId', uuid) employeeId: string,
+  ) {
+    const data = await this.employees.revealSensitive(
+      tenantOf(ctx),
+      id,
+      employeeId,
+    );
+    this.audit.record(ctx, {
+      action: 'employee.reveal_sensitive',
+      entityType: 'employee',
+      entityId: employeeId,
+    });
+    return data;
+  }
+
+  @Patch(':employeeId')
+  @RequirePermission('colaboradores.gestionar')
+  async update(
+    @Ctx() ctx: RequestContext,
+    @Param('companyId', companyId) id: string,
+    @Param('employeeId', uuid) employeeId: string,
+    @Body(new ZodPipe(updateEmployeeSchema)) body: UpdateEmployeeInput,
+  ) {
+    const { before, after } = await this.employees.update(
+      tenantOf(ctx),
+      id,
+      employeeId,
+      body,
+    );
+    // Masked on both sides: the log never holds a full cédula or account.
+    this.audit.record(ctx, {
+      action: 'employee.update',
+      entityType: 'employee',
+      entityId: employeeId,
+      before: { ...before },
+      after: { ...after },
+    });
+    return after;
   }
 
   @Get(':employeeId/salary-history')

@@ -218,3 +218,21 @@ export function rangeProblem(
   if (max && iso > max) return `La fecha debe ser hasta el ${shortDate(max)}.`;
   return null;
 }
+
+/**
+ * Time worked between two dates, for the profile: «5 años, 8 meses»,
+ * «1 año», «3 meses», «menos de un mes».
+ */
+export function seniority(from: string, to: string): string {
+  const [fy, fm, fd] = from.split('-').map(Number);
+  const [ty, tm, td] = to.split('-').map(Number);
+  let months = (ty - fy) * 12 + (tm - fm) - (td < fd ? 1 : 0);
+  if (months < 1) return 'menos de un mes';
+  const years = Math.floor(months / 12);
+  months %= 12;
+  const parts = [
+    years ? `${years} ${years === 1 ? 'año' : 'años'}` : '',
+    months ? `${months} ${months === 1 ? 'mes' : 'meses'}` : '',
+  ];
+  return parts.filter(Boolean).join(', ');
+}
