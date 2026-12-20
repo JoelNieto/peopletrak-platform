@@ -21,6 +21,7 @@ import {
 import { fmtDate } from '../core/format';
 import { SessionStore, toUserFacing } from '../core/session.store';
 import { FieldError } from '../ui/field-error';
+import { SettingsNav } from '../configuracion/settings-nav';
 import { Icon } from '../ui/icon';
 
 const ROLES: Role[] = ['admin_org', 'rrhh', 'consulta'];
@@ -33,8 +34,9 @@ const STATUS_BADGE: Record<Invitation['status'], string> = {
 
 @Component({
   selector: 'pt-usuarios',
-  imports: [ReactiveFormsModule, Icon, FieldError, TitleCasePipe],
+  imports: [ReactiveFormsModule, Icon, FieldError, TitleCasePipe, SettingsNav],
   template: `
+    <pt-settings-nav />
     <header class="page-header">
       <div>
         <h1 class="pt-page-title">Usuarios y permisos</h1>

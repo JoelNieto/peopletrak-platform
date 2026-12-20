@@ -9,6 +9,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import { ROLE_LABELS } from '../core/api.types';
+import { firstSettingsPath } from '../configuracion/settings-nav';
 import { SessionStore } from '../core/session.store';
 import { Icon, type IconName } from '../ui/icon';
 
@@ -392,11 +393,11 @@ export class Shell {
   ];
   protected readonly company = computed<NavItem[]>(() => [
     { path: '/reportes', label: 'Reportes', icon: 'file' },
-    ...(this.session.can('usuarios.gestionar')
+    ...(firstSettingsPath((p) => this.session.can(p))
       ? [
           {
             path: '/configuracion',
-            label: 'Usuarios y permisos',
+            label: 'Configuración',
             icon: 'settings' as IconName,
           },
         ]

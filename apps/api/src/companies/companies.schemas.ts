@@ -1,3 +1,4 @@
+import { isBankCode } from '@peopletrak/catalogs';
 import { z } from 'zod';
 
 const optionalText = (max: number) =>
@@ -8,7 +9,7 @@ const optionalText = (max: number) =>
     .optional()
     .transform((v) => (v ? v : undefined));
 
-export const createCompanySchema = z.object({
+const companyFields = z.object({
   legalName: z.string().trim().min(2, 'Escribe la razón social.').max(160),
   ruc: z
     .string()
@@ -42,6 +43,60 @@ export const createCompanySchema = z.object({
     .email('Escribe un correo válido.')
     .optional()
     .or(z.literal('').transform(() => undefined)),
+  /** Source account of the ACH file. All three, or none. */
+  bankCode: optionalText(40).refine(
+    (v) => v === undefined || isBankCode(v),
+    'Elige un banco de la lista.',
+  ),
+  bankAccountType: z
+    .enum(['ahorros', 'corriente'], { error: 'Elige el tipo de cuenta.' })
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+  bankAccount: optionalText(30),
 });
 
+/** A bank and its account type go together; the number needs both. */
+function bankShape(
+  v: { bankCode?: string; bankAccountType?: string; bankAccount?: string },
+  ctx: z.RefinementCtx,
+) {
+  if ((v.bankAccount || v.bankAccountType) && !v.bankCode)
+    ctx.addIssue({
+      code: 'custom',
+      path: ['bankCode'],
+      message: 'Elige el banco de la cuenta.',
+    });
+  if (v.bankCode && !v.bankAccountType)
+    ctx.addIssue({
+      code: 'custom',
+      path: ['bankAccountType'],
+      message: 'Elige el tipo de cuenta.',
+    });
+}
+
+export const createCompanySchema = companyFields.superRefine((v, ctx) => {
+  bankShape(v, ctx);
+  if (v.bankCode && !v.bankAccount)
+    ctx.addIssue({
+      code: 'custom',
+      path: ['bankAccount'],
+      message: 'Escribe el número de cuenta.',
+    });
+});
 export type CreateCompanyInput = z.infer<typeof createCompanySchema>;
+
+/**
+ * Editing replaces the company's data. An empty `bankAccount` keeps the
+ * stored number (the form only shows it masked); no bank removes it.
+ */
+export const updateCompanySchema = companyFields.superRefine(bankShape);
+export type UpdateCompanyInput = z.infer<typeof updateCompanySchema>;
+
+export const updateOrganizationSchema = z.object({
+  name: z
+    .string('Escribe el nombre de la organización.')
+    .trim()
+    .min(2, 'Escribe el nombre de la organización.')
+    .max(120, 'Usa 120 caracteres o menos.'),
+});
+export type UpdateOrganizationInput = z.infer<typeof updateOrganizationSchema>;

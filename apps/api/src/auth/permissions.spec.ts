@@ -13,6 +13,17 @@ describe('role permissions', () => {
     expect(can('consulta', 'datos_sensibles.ver')).toBe(false);
   });
 
+  it('leaves companies and the organization to administrators', () => {
+    for (const permission of [
+      'empresas.gestionar',
+      'organizacion.gestionar',
+    ] as const) {
+      expect(can('admin_org', permission)).toBe(true);
+      expect(can('rrhh', permission)).toBe(false);
+      expect(can('consulta', permission)).toBe(false);
+    }
+  });
+
   it('requires MFA for administrators', () => {
     expect(MFA_REQUIRED_ROLES).toContain('admin_org');
   });

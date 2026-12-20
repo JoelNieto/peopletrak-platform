@@ -97,13 +97,24 @@ describe('Shell', () => {
     expect(link.getAttribute('href')).toBe('/empresa/nueva');
   });
 
-  it('shows «Usuarios y permisos» only with usuarios.gestionar', async () => {
-    const without = await open({ perms: ['colaboradores.ver'] });
+  it('shows «Configuración» only with a settings permission', async () => {
+    const without = await open({
+      perms: ['colaboradores.ver', 'empresas.ver'],
+    });
     expect(without.el.textContent).toContain('Reportes');
-    expect(without.el.textContent).not.toContain('Usuarios y permisos');
-    TestBed.resetTestingModule();
-    const withPerm = await open({ perms: ['usuarios.gestionar'] });
-    expect(withPerm.el.textContent).toContain('Usuarios y permisos');
+    expect(without.el.textContent).not.toContain('Configuración');
+    for (const perm of [
+      'usuarios.gestionar',
+      'empresas.gestionar',
+      'organizacion.gestionar',
+    ]) {
+      TestBed.resetTestingModule();
+      const withPerm = await open({ perms: [perm] });
+      const link = [...withPerm.el.querySelectorAll('a')].find((a) =>
+        a.textContent?.includes('Configuración'),
+      );
+      expect(link?.getAttribute('href')).toBe('/configuracion');
+    }
   });
 
   it('shows initials and role of the user', async () => {

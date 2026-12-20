@@ -1,15 +1,28 @@
 import {
+  BadRequestException,
   ConflictException,
   Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { companies, type Database, type Tx, withTenant } from '@peopletrak/db';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import {
+  companies,
+  type Database,
+  employees,
+  payrollRuns,
+  type Tx,
+  withTenant,
+} from '@peopletrak/db';
+import { and, asc, count, eq, inArray } from 'drizzle-orm';
 import type { MembershipContext } from '../auth/request-context';
-import { DB } from '../db/db.module';
+import { FIELD_CRYPTO, type FieldCrypto, mask } from '../common/field-crypto';
 import { isUniqueViolation } from '../common/pg-errors';
-import type { CreateCompanyInput } from './companies.schemas';
+import { DB } from '../db/db.module';
+import { last4, normalizeBankAccount } from '../employees/panama-id';
+import type {
+  CreateCompanyInput,
+  UpdateCompanyInput,
+} from './companies.schemas';
 
 export interface CompanySummary {
   id: string;
@@ -19,6 +32,23 @@ export interface CompanySummary {
   cssEmployerNumber: string;
   payFrequency: 'quincenal' | 'mensual';
   riskRate: string;
+}
+
+/** One company for its settings page; the bank account always masked. */
+export interface CompanyDetail extends CompanySummary {
+  economicActivity: string | null;
+  address: string | null;
+  phone: string | null;
+  contactEmail: string | null;
+  bankCode: string | null;
+  bankAccountType: 'ahorros' | 'corriente' | null;
+  /** «•••4821», never the full number. */
+  bankAccount: string | null;
+  activeEmployeeCount: number;
+  /** Any run at all fixes the pay frequency (FR-EMP-08). */
+  payrollRunCount: number;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 const summaryColumns = {
@@ -33,7 +63,10 @@ const summaryColumns = {
 
 @Injectable()
 export class CompaniesService {
-  constructor(@Inject(DB) private readonly db: Database) {}
+  constructor(
+    @Inject(DB) private readonly db: Database,
+    @Inject(FIELD_CRYPTO) private readonly crypto: FieldCrypto,
+  ) {}
 
   list(m: MembershipContext): Promise<CompanySummary[]> {
     return withTenant(this.db, m.organizationId, (tx) =>
@@ -49,25 +82,160 @@ export class CompaniesService {
     m: MembershipContext,
     input: CreateCompanyInput,
   ): Promise<CompanySummary> {
+    const { bankAccount, ...data } = input;
     try {
       const [row] = await withTenant(this.db, m.organizationId, (tx) =>
         tx
           .insert(companies)
-          .values({ organizationId: m.organizationId, ...input })
+          .values({
+            organizationId: m.organizationId,
+            ...data,
+            ...this.bankColumns(bankAccount),
+          })
           .returning(summaryColumns),
       );
       return row;
     } catch (err) {
-      if (isUniqueViolation(err)) {
-        throw new ConflictException({
-          code: 'COMPANY_EXISTS',
-          message: 'Ya registraste una empresa con ese RUC.',
-          fields: { ruc: 'Ya existe una empresa con este RUC.' },
-        });
-      }
-      throw err;
+      throw companyConflict(err);
     }
   }
+
+  get(m: MembershipContext, companyId: string): Promise<CompanyDetail> {
+    return withTenant(this.db, m.organizationId, async (tx) => {
+      await assertCompanyAccess(tx, m, companyId);
+      return this.detail(tx, companyId);
+    });
+  }
+
+  /**
+   * Replaces the company's data (FR-EMP-07). The pay frequency is fixed once
+   * the company has a payroll run; an empty account number keeps the stored one.
+   */
+  async update(
+    m: MembershipContext,
+    companyId: string,
+    input: UpdateCompanyInput,
+  ): Promise<{ before: CompanyDetail; after: CompanyDetail }> {
+    try {
+      return await withTenant(this.db, m.organizationId, async (tx) => {
+        await assertCompanyAccess(tx, m, companyId);
+        const before = await this.detail(tx, companyId, true);
+        if (
+          input.payFrequency !== before.payFrequency &&
+          before.payrollRunCount > 0
+        ) {
+          throw new ConflictException({
+            code: 'PAY_FREQUENCY_LOCKED',
+            message:
+              'La empresa ya tiene planillas: su frecuencia de pago no puede cambiar.',
+            fields: {
+              payFrequency:
+                'No se puede cambiar: la empresa ya tiene planillas.',
+            },
+          });
+        }
+        const { bankAccount, ...data } = input;
+        if (data.bankCode && !bankAccount && !before.bankAccount) {
+          throw fieldError('bankAccount', 'Escribe el número de cuenta.');
+        }
+        await tx
+          .update(companies)
+          .set({
+            ...data,
+            // Optional fields left empty are cleared, not kept.
+            economicActivity: data.economicActivity ?? null,
+            address: data.address ?? null,
+            phone: data.phone ?? null,
+            contactEmail: data.contactEmail ?? null,
+            bankCode: data.bankCode ?? null,
+            bankAccountType: data.bankAccountType ?? null,
+            ...(!data.bankCode
+              ? { bankAccountEncrypted: null, bankAccountLast4: null }
+              : bankAccount
+                ? this.bankColumns(bankAccount)
+                : {}),
+            updatedAt: new Date(),
+          })
+          .where(eq(companies.id, companyId));
+        return { before, after: await this.detail(tx, companyId) };
+      });
+    } catch (err) {
+      throw companyConflict(err);
+    }
+  }
+
+  private bankColumns(bankAccount: string | undefined) {
+    if (!bankAccount) return {};
+    const digits = normalizeBankAccount(bankAccount);
+    if (!digits)
+      throw fieldError('bankAccount', 'La cuenta tiene de 6 a 20 dígitos.');
+    return {
+      bankAccountEncrypted: this.crypto.encrypt(digits),
+      bankAccountLast4: last4(digits),
+    };
+  }
+
+  private async detail(
+    tx: Tx,
+    companyId: string,
+    lock = false,
+  ): Promise<CompanyDetail> {
+    const query = tx
+      .select()
+      .from(companies)
+      .where(eq(companies.id, companyId));
+    const [c] = lock ? await query.for('update') : await query;
+    const [{ active }] = await tx
+      .select({ active: count() })
+      .from(employees)
+      .where(
+        and(eq(employees.companyId, companyId), eq(employees.status, 'activo')),
+      );
+    const [{ runs }] = await tx
+      .select({ runs: count() })
+      .from(payrollRuns)
+      .where(eq(payrollRuns.companyId, companyId));
+    return {
+      id: c.id,
+      legalName: c.legalName,
+      ruc: c.ruc,
+      dv: c.dv,
+      cssEmployerNumber: c.cssEmployerNumber,
+      payFrequency: c.payFrequency,
+      riskRate: c.riskRate,
+      economicActivity: c.economicActivity,
+      address: c.address,
+      phone: c.phone,
+      contactEmail: c.contactEmail,
+      bankCode: c.bankCode,
+      bankAccountType: c.bankAccountType,
+      bankAccount: mask(c.bankAccountLast4),
+      activeEmployeeCount: active,
+      payrollRunCount: runs,
+      createdAt: c.createdAt,
+      updatedAt: c.updatedAt,
+    };
+  }
+}
+
+function fieldError(field: string, message: string) {
+  return new BadRequestException({
+    code: 'VALIDATION_FAILED',
+    message: 'Revisa los datos marcados.',
+    fields: { [field]: message },
+  });
+}
+
+/** A repeated RUC becomes 409 COMPANY_EXISTS; anything else passes through. */
+function companyConflict(err: unknown): unknown {
+  if (isUniqueViolation(err)) {
+    return new ConflictException({
+      code: 'COMPANY_EXISTS',
+      message: 'Ya registraste una empresa con ese RUC.',
+      fields: { ruc: 'Ya existe una empresa con este RUC.' },
+    });
+  }
+  return err;
 }
 
 /**

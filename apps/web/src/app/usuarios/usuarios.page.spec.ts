@@ -6,6 +6,7 @@ import {
 } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import type { Company, Invitation, Member } from '../core/api.types';
 import { SessionStore } from '../core/session.store';
 import { UsuariosPage } from './usuarios.page';
@@ -56,12 +57,19 @@ describe('UsuariosPage', () => {
     loadMe,
     me: () => ({ user: { id: 'u1' } }),
     membership: () => ({ organizationName: 'Grupo Las Brisas' }),
+    can: (p: string) =>
+      [
+        'usuarios.gestionar',
+        'empresas.gestionar',
+        'organizacion.gestionar',
+      ].includes(p),
   };
 
   async function open(invitations: Invitation[] = []) {
     loadMe.mockClear();
     TestBed.configureTestingModule({
       providers: [
+        provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: SessionStore, useValue: session },
@@ -88,6 +96,20 @@ describe('UsuariosPage', () => {
     return { el, settle, button, fixture };
   }
   afterEach(() => ctrl.verify());
+
+  it('sits in «Configuración», next to the other sections', async () => {
+    const { el } = await open();
+    expect(
+      [...el.querySelectorAll('pt-settings-nav a')].map((a) => [
+        a.textContent?.trim(),
+        a.getAttribute('href'),
+      ]),
+    ).toEqual([
+      ['Empresas', '/configuracion/empresas'],
+      ['Organización', '/configuracion/organizacion'],
+      ['Usuarios y permisos', '/configuracion/usuarios'],
+    ]);
+  });
 
   it('lists members with role, companies and two-step state', async () => {
     const { el } = await open();

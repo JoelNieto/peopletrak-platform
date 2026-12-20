@@ -664,10 +664,16 @@ body {
 .pt-tab:hover {
   color: var(--ink);
 }
-.pt-tab[aria-selected='true'] {
+.pt-tab {
+  text-decoration: none;
+}
+/* Tabs that are links (section navigation) mark the current page instead. */
+.pt-tab[aria-selected='true'],
+.pt-tab[aria-current='page'] {
   color: var(--primary);
 }
-.pt-tab[aria-selected='true']::after {
+.pt-tab[aria-selected='true']::after,
+.pt-tab[aria-current='page']::after {
   content: '';
   position: absolute;
   left: var(--space-3);
