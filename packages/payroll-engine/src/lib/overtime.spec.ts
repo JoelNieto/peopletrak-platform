@@ -34,7 +34,7 @@ describe('overtimeEarning', () => {
     );
     expect(r.amount).toBe('62.50');
     expect(r.code).toBe('HE_DIURNA');
-    expect(r.label).toBe('Horas extra diurna');
+    expect(r.label).toBe('Horas extra diurnas');
     expect(r.tableVersion).toBe('Horas extra 2026');
   });
 
@@ -56,7 +56,7 @@ describe('overtimeEarning', () => {
     );
     expect(r.amount).toBe('87.50');
     expect(r.code).toBe('HE_MIXTA_NOCTURNA');
-    expect(r.label).toBe('Horas extra mixta nocturna');
+    expect(r.label).toBe('Horas extra mixtas nocturnas');
   });
 
   it('accepts fractional hours and rounds only at the end', () => {

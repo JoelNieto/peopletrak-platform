@@ -21,6 +21,7 @@ import {
   employees,
   organizations,
   payrollLines,
+  payrollNovelties,
   payrollRuns,
 } from './schema';
 import { loadLegalTables, seedLegalTables } from './seed-legal-tables';
@@ -230,6 +231,15 @@ describe.skipIf(!url)('database (PostgreSQL)', () => {
           employerCost: result.totals.employerCost,
           result,
         });
+        await tx.insert(payrollNovelties).values({
+          organizationId: ORG_A,
+          payrollRunId: run.id,
+          employeeId: emp.id,
+          kind: 'bonificacion',
+          amount: '100.00',
+          description: 'Bono',
+          createdBy: 'u1',
+        });
         for (const status of [
           'calculada',
           'en_revision',
@@ -254,6 +264,16 @@ describe.skipIf(!url)('database (PostgreSQL)', () => {
         ),
         /immutable/,
       );
+      await expectDbError(
+        withTenant(app.db, ORG_A, (tx) => tx.delete(payrollNovelties)),
+        /immutable/,
+      );
+      // Another tenant does not even see them.
+      expect(
+        await withTenant(app.db, ORG_B, (tx) =>
+          tx.select().from(payrollNovelties),
+        ),
+      ).toEqual([]);
 
       // aprobada → pagada is the one allowed change.
       const paid = await withTenant(app.db, ORG_A, (tx) =>

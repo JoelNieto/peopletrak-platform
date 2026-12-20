@@ -137,6 +137,15 @@ function run(
     alertCount: calculated ? 1 : 0,
     lines: calculated ? [MARIA, JORGE] : [],
     people: { u1: 'Ana Rodríguez', u2: 'Joel Nieto' },
+    novelties: [],
+    staff: [
+      {
+        id: 'e1',
+        firstName: 'María',
+        lastName: 'González',
+        position: 'Analista contable',
+      },
+    ],
     ...over,
   };
 }
@@ -181,12 +190,14 @@ describe('PlanillaPage', () => {
     fixture.detectChanges();
     ctrl.expectOne(URL).flush({ data: detail });
     await settle();
-    const dialog = query<HTMLDialogElement>(el, 'dialog');
-    dialog.showModal ??= () => dialog.setAttribute('open', '');
-    dialog.close ??= () => {
-      dialog.removeAttribute('open');
-      dialog.dispatchEvent(new Event('close'));
-    };
+    // jsdom has no <dialog> methods; the page's and the novedades' one.
+    for (const dialog of el.querySelectorAll('dialog')) {
+      dialog.showModal ??= () => dialog.setAttribute('open', '');
+      dialog.close ??= () => {
+        dialog.removeAttribute('open');
+        dialog.dispatchEvent(new Event('close'));
+      };
+    }
     /** Answers a cycle action, then the detail reload that follows it. */
     const answer = async (
       path: string,
@@ -317,7 +328,7 @@ describe('PlanillaPage', () => {
     const { el, settle, answer } = await open(run('en_revision'));
     button(query(el, '.run-actions'), 'Devolver a borrador').click();
     await settle();
-    const dialog = query(el, 'dialog');
+    const dialog = query(el, ':scope > dialog');
     button(dialog, 'Devolver a borrador').click();
     await settle();
     expect(text(query(dialog, 'pt-field-error'))).toBe(
@@ -349,7 +360,7 @@ describe('PlanillaPage', () => {
     const { el, settle, answer } = await open(run('en_revision'));
     button(query(el, '.run-actions'), 'Aprobar planilla').click();
     await settle();
-    const dialog = query(el, 'dialog');
+    const dialog = query(el, ':scope > dialog');
     expect(text(dialog)).toContain(
       'Neto a pagar B/. 1,495.92 a 2 colaboradores.',
     );
@@ -374,7 +385,7 @@ describe('PlanillaPage', () => {
       const { el, settle, answer } = await open(run('aprobada'));
       button(query(el, '.run-actions'), 'Marcar como pagada').click();
       await settle();
-      const dialog = query(el, 'dialog');
+      const dialog = query(el, ':scope > dialog');
       expect(query<HTMLInputElement>(dialog, '#paidAt').value).toBe(
         '15/12/2026',
       );
@@ -393,7 +404,7 @@ describe('PlanillaPage', () => {
     const { el, settle } = await open(run('borrador'));
     button(query(el, '.run-actions'), 'Borrar borrador').click();
     await settle();
-    button(query(el, 'dialog'), 'Borrar borrador').click();
+    button(query(el, ':scope > dialog'), 'Borrar borrador').click();
     await Promise.resolve();
     const req = ctrl.expectOne(URL);
     expect(req.request.method).toBe('DELETE');
@@ -402,6 +413,79 @@ describe('PlanillaPage', () => {
     expect(navigate).toHaveBeenCalledWith(['/planillas'], {
       queryParams: { borrada: 1 },
     });
+  });
+
+  it('shows the novedades while they can change, or when there are some (FR-NOV-01)', async () => {
+    const NOVELTY = {
+      id: 'n1',
+      employeeId: 'e1',
+      firstName: 'María',
+      lastName: 'González',
+      kind: 'bonificacion' as const,
+      overtimeKind: null,
+      hours: null,
+      amount: '100.00',
+      description: 'Meta',
+      createdBy: 'u1',
+      createdAt: '2026-12-14T13:00:00Z',
+    };
+    const draft = await open(run('borrador'));
+    expect(draft.el.querySelector('pt-novedades')).toBeTruthy();
+    expect(text(query(draft.el, 'pt-empty-state'))).toContain(
+      'su salario vigente y sus novedades',
+    );
+    TestBed.resetTestingModule();
+
+    // Nothing to show to someone who cannot add any.
+    const reader = await open(run('borrador'), []);
+    expect(reader.el.querySelector('pt-novedades')).toBeNull();
+    TestBed.resetTestingModule();
+
+    const approved = await open(
+      run('aprobada', { novelties: [NOVELTY], lines: [MARIA] }),
+    );
+    expect(text(query(approved.el, 'pt-novedades'))).toContain('Meta');
+    expect(approved.el.textContent).not.toContain('Agregar novedad');
+    TestBed.resetTestingModule();
+
+    // Deleting the draft takes its novedades with it.
+    const withOne = await open(run('borrador', { novelties: [NOVELTY] }));
+    button(query(withOne.el, '.run-actions'), 'Borrar borrador').click();
+    await withOne.settle();
+    expect(text(query(withOne.el, ':scope > dialog'))).toContain(
+      'Se borran también su novedad.',
+    );
+  });
+
+  it('shows what a change to a novedad did and reloads the run (FR-CIC-05)', async () => {
+    const { el, settle } = await open(run('calculada'));
+    const novedades = query(el, 'pt-novedades');
+    button(novedades, 'Agregar novedad').click();
+    await settle();
+    const select = query<HTMLSelectElement>(novedades, '#nov-employee');
+    select.value = 'e1';
+    select.dispatchEvent(new Event('change'));
+    for (const [id, value] of [
+      ['#nov-hours', '2'],
+      ['#nov-description', 'Cierre'],
+    ]) {
+      const input = query<HTMLInputElement>(novedades, id);
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    }
+    query(novedades, 'form').dispatchEvent(new Event('submit'));
+    await Promise.resolve();
+    ctrl
+      .expectOne(`${URL}/novelties`)
+      .flush({ data: { id: 'n9', reopened: true, runStatus: 'borrador' } });
+    await new Promise((r) => setTimeout(r));
+    await Promise.resolve();
+    ctrl.expectOne(URL).flush({ data: run('borrador') });
+    await settle();
+    expect(text(query(el, '[role="status"]'))).toBe(
+      'Agregamos la novedad. La planilla volvió a borrador: calcúlala otra vez.',
+    );
+    expect(text(query(el, '.pt-badge'))).toContain('Borrador');
   });
 
   it('says so when the run does not exist', async () => {
@@ -481,7 +565,7 @@ describe('PlanillaPage', () => {
     expect(el.querySelector('.pt-alert-warning')).toBeNull();
     button(query(el, '.run-actions'), 'Aprobar planilla').click();
     await settle();
-    const dialog = query(el, 'dialog');
+    const dialog = query(el, ':scope > dialog');
     expect(text(dialog)).toContain('a 1 colaborador.');
     expect(text(dialog)).not.toContain('sin resolver');
     button(dialog, 'Cancelar').click();
@@ -495,7 +579,7 @@ describe('PlanillaPage', () => {
     );
     button(query(el, '.run-actions'), 'Marcar como pagada').click();
     await settle();
-    const dialog = query(el, 'dialog');
+    const dialog = query(el, ':scope > dialog');
     button(dialog, 'Marcar como pagada').click();
     await answer('/pay', {
       status: 400,

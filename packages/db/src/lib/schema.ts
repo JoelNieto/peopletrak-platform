@@ -13,6 +13,7 @@ import { sql } from 'drizzle-orm';
 import {
   bigserial,
   boolean,
+  check,
   date,
   index,
   integer,
@@ -63,6 +64,16 @@ export const payrollStatus = pgEnum('payroll_status', [
   'en_revision',
   'aprobada',
   'pagada',
+]);
+export const noveltyKind = pgEnum('novelty_kind', [
+  'horas_extra',
+  'bonificacion',
+  'descuento',
+]);
+export const overtimeKind = pgEnum('overtime_kind', [
+  'diurna',
+  'nocturna',
+  'mixta_nocturna',
 ]);
 export const legalTableStatus = pgEnum('legal_table_status', [
   'draft',
@@ -325,6 +336,43 @@ export const payrollLines = pgTable(
   ],
 );
 
+/**
+ * Novedades of one run (FR-NOV-01): overtime hours, bonuses and manual
+ * deductions for an employee, each with a description. Locked with the run
+ * once it is approved (FR-NOV-03).
+ */
+export const payrollNovelties = pgTable(
+  'payroll_novelties',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    payrollRunId: uuid('payroll_run_id')
+      .notNull()
+      .references(() => payrollRuns.id),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id),
+    kind: noveltyKind('kind').notNull(),
+    /** Only for horas_extra. */
+    overtimeKind: overtimeKind('overtime_kind'),
+    hours: numeric('hours', { precision: 6, scale: 2 }),
+    /** Only for bonificacion and descuento. */
+    amount: money('amount'),
+    description: text('description').notNull(),
+    createdBy: text('created_by').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('payroll_novelties_run_idx').on(t.payrollRunId, t.employeeId),
+    check(
+      'payroll_novelties_shape',
+      sql`(kind = 'horas_extra' AND overtime_kind IS NOT NULL AND hours > 0 AND amount IS NULL)
+        OR (kind <> 'horas_extra' AND overtime_kind IS NULL AND hours IS NULL AND amount > 0)`,
+    ),
+  ],
+);
+
 // ── Audit ──────────────────────────────────────────────────────────────────
 /** Append-only: UPDATE and DELETE are rejected by trigger. */
 export const auditLog = pgTable(
@@ -358,4 +406,5 @@ export const TENANT_TABLES = [
   'employee_salary_history',
   'payroll_runs',
   'payroll_lines',
+  'payroll_novelties',
 ] as const;

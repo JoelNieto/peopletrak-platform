@@ -4,17 +4,17 @@ Estos documentos describen **lo que Peopletrak hace hoy**, módulo por módulo: 
 
 Los módulos del PRD que aún no se construyen también tienen su FRD, marcado **pendiente**: especifica los requisitos a partir del PRD, todos en ⏳ salvo lo que ya existe, y se va completando (pantallas, API, verificación) a medida que se construye.
 
-| FRD                                          | Módulo                                                               | Estado general                                                                                    |
-| -------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| [FRD-01](FRD-01-autenticacion-y-usuarios.md) | Autenticación, organizaciones, usuarios e invitaciones               | Implementado                                                                                      |
-| [FRD-02](FRD-02-empresas-y-colaboradores.md) | Empresas, colaboradores e importación desde Excel                    | Implementado (alta, listado, importación, expediente, edición, cambio de salario); baja pendiente |
-| [FRD-03](FRD-03-motor-de-planilla.md)        | Motor de cálculo de planilla y tablas legales                        | Motor implementado; flujo de publicación de tablas pendiente                                      |
-| [FRD-04](FRD-04-plataforma-y-seguridad.md)   | Plataforma: multi-tenant, seguridad, auditoría, API, correo y diseño | Implementado                                                                                      |
-| [FRD-05](FRD-05-ciclo-de-planilla.md)        | Ciclo de planilla, novedades, ajustes y planilla de décimo           | En construcción (ciclo regular en API y pantallas; corte, novedades, ajustes y décimo pendientes) |
-| [FRD-06](FRD-06-vacaciones-y-ausencias.md)   | Vacaciones y ausencias                                               | Pendiente                                                                                         |
-| [FRD-07](FRD-07-liquidaciones.md)            | Liquidaciones e indemnizaciones                                      | Pendiente                                                                                         |
-| [FRD-08](FRD-08-comprobantes-ach-y-sipe.md)  | Salidas: comprobantes, ACH, SIPE y reportes                          | Pendiente                                                                                         |
-| [FRD-09](FRD-09-campo-de-fecha.md)           | Campo de fecha: escribir y elegir fechas en formato panameño         | Implementado (falta prueba con lector de pantalla)                                                |
+| FRD                                          | Módulo                                                               | Estado general                                                                                                |
+| -------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| [FRD-01](FRD-01-autenticacion-y-usuarios.md) | Autenticación, organizaciones, usuarios e invitaciones               | Implementado                                                                                                  |
+| [FRD-02](FRD-02-empresas-y-colaboradores.md) | Empresas, colaboradores e importación desde Excel                    | Implementado (alta, listado, importación, expediente, edición, cambio de salario); baja pendiente             |
+| [FRD-03](FRD-03-motor-de-planilla.md)        | Motor de cálculo de planilla y tablas legales                        | Motor implementado; flujo de publicación de tablas pendiente                                                  |
+| [FRD-04](FRD-04-plataforma-y-seguridad.md)   | Plataforma: multi-tenant, seguridad, auditoría, API, correo y diseño | Implementado                                                                                                  |
+| [FRD-05](FRD-05-ciclo-de-planilla.md)        | Ciclo de planilla, novedades, ajustes y planilla de décimo           | En construcción (ciclo regular y novedades en API y pantallas; corte, préstamos, ajustes y décimo pendientes) |
+| [FRD-06](FRD-06-vacaciones-y-ausencias.md)   | Vacaciones y ausencias                                               | Pendiente                                                                                                     |
+| [FRD-07](FRD-07-liquidaciones.md)            | Liquidaciones e indemnizaciones                                      | Pendiente                                                                                                     |
+| [FRD-08](FRD-08-comprobantes-ach-y-sipe.md)  | Salidas: comprobantes, ACH, SIPE y reportes                          | Pendiente                                                                                                     |
+| [FRD-09](FRD-09-campo-de-fecha.md)           | Campo de fecha: escribir y elegir fechas en formato panameño         | Implementado (falta prueba con lector de pantalla)                                                            |
 
 ## Convenciones
 

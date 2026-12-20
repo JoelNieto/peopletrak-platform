@@ -21,6 +21,8 @@ import {
   MembersController,
 } from '../members/members.controller';
 import { MembersService } from '../members/members.service';
+import { PayrollNoveltiesController } from '../payroll/payroll-novelties.controller';
+import { PayrollNoveltiesService } from '../payroll/payroll-novelties.service';
 import { PayrollController } from '../payroll/payroll.controller';
 import {
   CompanyPayrollRunsController,
@@ -42,6 +44,7 @@ import { ConfigModule } from './config.module';
     PayrollController,
     CompanyPayrollRunsController,
     PayrollRunsController,
+    PayrollNoveltiesController,
   ],
   providers: [
     { provide: APP_INTERCEPTOR, useClass: EnvelopeInterceptor },
@@ -59,6 +62,7 @@ import { ConfigModule } from './config.module';
     EmployeeImportService,
     EmailService,
     PayrollRunsService,
+    PayrollNoveltiesService,
   ],
 })
 export class AppModule {}

@@ -286,6 +286,8 @@ body {
 
 /* Data table */
 .pt-table-wrap {
+  /* Containing block for visually hidden labels, so they scroll with the table instead of widening the page. */
+  position: relative;
   background: var(--surface-raised);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);

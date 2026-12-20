@@ -23,6 +23,12 @@ export function hourlyRate(monthlySalary: Amount, weeklyHours: number): Dec {
   return Dec.of(monthlySalary).mul(12).div(52).div(weeklyHours);
 }
 
+const LABEL: Record<OvertimeKind, string> = {
+  diurna: 'Horas extra diurnas',
+  nocturna: 'Horas extra nocturnas',
+  mixta_nocturna: 'Horas extra mixtas nocturnas',
+};
+
 /**
  * Overtime pay with the surcharge from the overtime table, as an
  * {@link ExtraEarning} ready to feed a regular payslip.
@@ -35,6 +41,8 @@ export function overtimeEarning(
   formula: string;
   tableVersion: string;
 } {
+  if (!(input.kind in LABEL))
+    throw new RangeError(`Unknown overtime kind: ${input.kind}`);
   const table = selectVersion('overtime', tables.overtime, input.date);
   const surcharge = table.data.surcharges[input.kind];
   const rate = hourlyRate(input.monthlySalary, input.weeklyHours);
@@ -44,9 +52,10 @@ export function overtimeEarning(
     .round2();
   return {
     code: `HE_${input.kind.toUpperCase()}`,
-    label: `Horas extra ${input.kind.replace('_', ' ')}`,
+    label: LABEL[input.kind],
     amount: amount.toFixed2(),
     formula: `${input.hours} h × ${fmtAmount(rate)} × (1 + ${fmtPct(surcharge)})`,
     tableVersion: table.version,
+    table: { code: 'overtime', version: table.version },
   };
 }
