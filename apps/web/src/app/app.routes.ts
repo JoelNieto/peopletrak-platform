@@ -130,14 +130,29 @@ export const appRoutes: Route[] = [
             (m) => m.CambiarSalarioPage,
           ),
       },
-      section('planillas', {
-        title: 'Planillas',
-        subtitle: 'Quincenal, mensual y décimo tercer mes.',
-        icon: 'payroll',
-        emptyTitle: 'Aún no hay planillas',
-        emptyText:
-          'Cuando tengas colaboradores, crea el borrador de la quincena y Peopletrak la calcula.',
-      }),
+      {
+        path: 'planillas',
+        title: 'Planillas · Peopletrak',
+        canActivate: [companyGuard, permissionGuard('reportes.ver')],
+        loadComponent: () =>
+          import('./planillas/planillas.page').then((m) => m.PlanillasPage),
+      },
+      {
+        path: 'planillas/nueva',
+        title: 'Nueva planilla · Peopletrak',
+        canActivate: [companyGuard, permissionGuard('planilla.preparar')],
+        loadComponent: () =>
+          import('./planillas/nueva-planilla.page').then(
+            (m) => m.NuevaPlanillaPage,
+          ),
+      },
+      {
+        path: 'planillas/:id',
+        title: 'Planilla · Peopletrak',
+        canActivate: [companyGuard, permissionGuard('reportes.ver')],
+        loadComponent: () =>
+          import('./planillas/planilla.page').then((m) => m.PlanillaPage),
+      },
       section('vacaciones', {
         title: 'Vacaciones y ausencias',
         subtitle: 'Saldos, calendario e incapacidades.',

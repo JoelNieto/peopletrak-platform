@@ -167,3 +167,87 @@ export const ROLE_DESCRIPTIONS: Record<Role, string> = {
   rrhh: 'Colaboradores, vacaciones y ausencias; prepara planillas y liquidaciones.',
   consulta: 'Ve y descarga reportes y comprobantes. No hace cambios.',
 };
+
+export type PayrollStatus =
+  'borrador' | 'calculada' | 'en_revision' | 'aprobada' | 'pagada';
+
+export interface PayrollRunTotals {
+  gross: string;
+  deductions: string;
+  net: string;
+  employerCost: string;
+}
+
+/** One payroll run in the list (FRD-05). Timestamps are ISO strings. */
+export interface PayrollRunSummary {
+  id: string;
+  companyId: string;
+  kind: 'regular' | 'decimo';
+  frequency: 'quincenal' | 'mensual';
+  periodStart: string;
+  periodEnd: string;
+  payDate: string;
+  status: PayrollStatus;
+  employeeCount: number;
+  totals: PayrollRunTotals;
+  tableVersions: Record<string, string> | null;
+  createdBy: string | null;
+  calculatedBy: string | null;
+  calculatedAt: string | null;
+  submittedBy: string | null;
+  submittedAt: string | null;
+  returnedBy: string | null;
+  returnedAt: string | null;
+  returnComment: string | null;
+  approvedBy: string | null;
+  approvedAt: string | null;
+  paidAt: string | null;
+  createdAt: string;
+}
+
+export interface PayrollRunListMeta {
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+/** A line of the engine's payslip: base, rate, formula and table version. */
+export interface PayLine {
+  code: string;
+  label: string;
+  kind: 'earning' | 'deduction' | 'employer';
+  amount: string;
+  base?: string;
+  rate?: string;
+  formula: string;
+  tableVersion?: string;
+}
+
+export interface RunAlert {
+  code:
+    'NET_NEGATIVE' | 'BELOW_MINIMUM_WAGE' | 'ZERO_GROSS' | 'NO_BANK_ACCOUNT';
+  message: string;
+}
+
+export interface PayrollRunLine {
+  employeeId: string;
+  firstName: string;
+  lastName: string;
+  position: string;
+  gross: string;
+  deductions: string;
+  net: string;
+  employerCost: string;
+  previousNet: string | null;
+  netDifference: string | null;
+  alerts: RunAlert[];
+  result: { lines: PayLine[]; tableVersions: Record<string, string> };
+}
+
+export interface PayrollRunDetail extends PayrollRunSummary {
+  previousRun: { id: string; periodStart: string; periodEnd: string } | null;
+  alertCount: number;
+  lines: PayrollRunLine[];
+  /** Member id → name, for «calculada por …». */
+  people: Record<string, string>;
+}
