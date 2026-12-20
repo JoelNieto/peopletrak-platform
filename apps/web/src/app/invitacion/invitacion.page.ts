@@ -1,12 +1,5 @@
 import { httpResource } from '@angular/common/http';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  input,
-  signal,
-} from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import {
   NonNullableFormBuilder,
   ReactiveFormsModule,
@@ -41,7 +34,6 @@ const CLOSED: Record<string, { title: string; text: string }> = {
 @Component({
   selector: 'pt-invitacion',
   imports: [AuthLayout, ReactiveFormsModule, RouterLink],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (preview.isLoading()) {
       <pt-auth-layout title="Abriendo tu invitación…">

@@ -1,9 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  signal,
-} from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { SessionStore, toUserFacing } from '../core/session.store';
@@ -14,7 +9,6 @@ import { Icon } from '../ui/icon';
 @Component({
   selector: 'pt-nueva-empresa',
   imports: [ReactiveFormsModule, FieldError, Icon],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header>
       <h1 class="pt-page-title">Configura tu empresa</h1>

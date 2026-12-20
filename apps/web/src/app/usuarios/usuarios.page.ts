@@ -1,6 +1,5 @@
 import { HttpClient, httpResource } from '@angular/common/http';
 import {
-  ChangeDetectionStrategy,
   Component,
   computed,
   ElementRef,
@@ -35,7 +34,6 @@ const STATUS_BADGE: Record<Invitation['status'], string> = {
 @Component({
   selector: 'pt-usuarios',
   imports: [ReactiveFormsModule, Icon, FieldError, TitleCasePipe],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="page-header">
       <div>

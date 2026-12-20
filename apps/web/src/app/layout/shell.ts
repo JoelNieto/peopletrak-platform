@@ -1,10 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  signal,
-} from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import {
   NavigationEnd,
   Router,
@@ -28,7 +22,6 @@ interface NavItem {
 @Component({
   selector: 'pt-shell',
   imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <a class="pt-skip-link" href="#contenido">Saltar al contenido</a>
     <div class="shell">

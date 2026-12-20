@@ -1,11 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  signal,
-} from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import type { Envelope, ImportPreview } from '../core/api.types';
@@ -19,7 +13,6 @@ const MAX_BYTES = 5 * 1024 * 1024;
 @Component({
   selector: 'pt-importar',
   imports: [RouterLink, Icon],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <nav aria-label="Ruta" class="breadcrumb">
       <a routerLink="/colaboradores">Colaboradores</a> / Importar

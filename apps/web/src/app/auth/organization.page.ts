@@ -1,9 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  signal,
-} from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import {
   NonNullableFormBuilder,
   ReactiveFormsModule,
@@ -17,7 +12,6 @@ import { AuthLayout } from './auth-layout';
 @Component({
   selector: 'pt-organization',
   imports: [AuthLayout, ReactiveFormsModule],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <pt-auth-layout
       title="Crea tu organización"

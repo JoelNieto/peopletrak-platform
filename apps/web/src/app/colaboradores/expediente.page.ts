@@ -1,12 +1,5 @@
 import { HttpClient, httpResource } from '@angular/common/http';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  input,
-  signal,
-} from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BANKS } from '@peopletrak/catalogs';
 import { firstValueFrom } from 'rxjs';
@@ -31,7 +24,6 @@ const ACCOUNT: Record<string, string> = {
 @Component({
   selector: 'pt-expediente',
   imports: [RouterLink, Icon],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <nav aria-label="Ruta" class="breadcrumb">
       <a routerLink="/colaboradores">Colaboradores</a> /

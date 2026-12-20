@@ -55,8 +55,7 @@
     "@nx/angular:component": {
       "inlineTemplate": true,
       "inlineStyle": true,
-      "style": "css",
-      "changeDetection": "OnPush"
+      "style": "css"
     }
   }
 }

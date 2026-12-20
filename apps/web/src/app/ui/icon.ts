@@ -1,9 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  input,
-} from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 
 /**
  * Stroke icons, 20px, 1.75 stroke, currentColor (design system: Iconography).
@@ -71,7 +66,6 @@ export type IconName = keyof typeof ICONS;
 
 @Component({
   selector: 'pt-icon',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   host: { style: 'display:inline-flex;flex:none' },
   template: `
     <svg

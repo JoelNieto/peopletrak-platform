@@ -1,9 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-} from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SessionStore } from '../core/session.store';
 import { EmptyState } from '../ui/empty-state';
@@ -11,7 +6,6 @@ import { EmptyState } from '../ui/empty-state';
 @Component({
   selector: 'pt-home',
   imports: [EmptyState, RouterLink],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header>
       <h1 class="pt-page-title">

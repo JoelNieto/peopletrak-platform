@@ -1,6 +1,5 @@
 import { httpResource } from '@angular/common/http';
 import {
-  ChangeDetectionStrategy,
   Component,
   computed,
   effect,
@@ -33,7 +32,6 @@ const TABS: { id: EmployeeStatusFilter; label: string }[] = [
 @Component({
   selector: 'pt-colaboradores',
   imports: [RouterLink, Icon, EmptyState],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="page-header">
       <div>

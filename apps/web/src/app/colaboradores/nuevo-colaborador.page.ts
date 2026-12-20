@@ -1,6 +1,5 @@
 import { HttpClient } from '@angular/common/http';
 import {
-  ChangeDetectionStrategy,
   Component,
   computed,
   effect,
@@ -31,7 +30,6 @@ import { Icon } from '../ui/icon';
 @Component({
   selector: 'pt-nuevo-colaborador',
   imports: [ReactiveFormsModule, RouterLink, FieldError, Icon, DateField],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (editing()) {
       <nav aria-label="Ruta" class="breadcrumb">

@@ -1,12 +1,5 @@
 import { HttpClient, httpResource } from '@angular/common/http';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  input,
-  signal,
-} from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -25,7 +18,6 @@ import { FieldError } from '../ui/field-error';
 @Component({
   selector: 'pt-cambiar-salario',
   imports: [ReactiveFormsModule, RouterLink, FieldError, DateField],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <nav aria-label="Ruta" class="breadcrumb">
       <a routerLink="/colaboradores">Colaboradores</a> /

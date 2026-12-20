@@ -1,9 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  signal,
-} from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import {
   NonNullableFormBuilder,
   ReactiveFormsModule,
@@ -16,7 +11,6 @@ import { AuthLayout } from './auth-layout';
 @Component({
   selector: 'pt-sign-up',
   imports: [AuthLayout, ReactiveFormsModule, RouterLink],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <pt-auth-layout
       title="Crea tu cuenta"

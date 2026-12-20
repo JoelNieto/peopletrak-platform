@@ -1,6 +1,5 @@
 import {
   afterNextRender,
-  ChangeDetectionStrategy,
   Component,
   computed,
   ElementRef,
@@ -52,7 +51,6 @@ import { Icon } from './icon';
 @Component({
   selector: 'pt-date-field',
   imports: [FieldError, Icon],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="df-input">
       <input
