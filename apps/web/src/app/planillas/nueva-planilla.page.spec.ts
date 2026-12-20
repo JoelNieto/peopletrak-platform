@@ -24,7 +24,10 @@ describe('NuevaPlanillaPage', () => {
     vi.useRealTimers();
   });
 
-  async function open(existing: { periodStart: string; periodEnd: string }[]) {
+  async function open(
+    existing: { periodStart: string; periodEnd: string }[],
+    payFrequency = 'quincenal',
+  ) {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
@@ -36,7 +39,7 @@ describe('NuevaPlanillaPage', () => {
             activeCompany: () => ({
               id: 'c1',
               legalName: 'Comercial Las Brisas, S.A.',
-              payFrequency: 'quincenal',
+              payFrequency,
             }),
           },
         },
@@ -134,5 +137,82 @@ describe('NuevaPlanillaPage', () => {
       'Ya existe una planilla para ese período.',
     );
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('lists months for a monthly company', async () => {
+    const { el, select } = await open([], 'mensual');
+    expect(select.value).toBe('2026-12-01');
+    expect(query<HTMLInputElement>(el, '#payDate').value).toBe('31/12/2026');
+    expect(select.options[0].textContent?.trim()).toBe('Marzo 2027');
+    expect(query(el, '.pt-page-subtitle').textContent).toContain(
+      'pago mensual',
+    );
+  });
+
+  it('asks for a pay date before sending, and shows the API field errors', async () => {
+    const { el, submit, settle } = await open([]);
+    const pay = query<HTMLInputElement>(el, '#payDate');
+    pay.value = '';
+    pay.dispatchEvent(new Event('input'));
+    await settle();
+    await submit();
+    expect(query(el, '#payDate-error').textContent?.trim()).toBe(
+      'Elige la fecha de pago.',
+    );
+    expect(query(el, '[role="alert"]').textContent?.trim()).toBe(
+      'Revisa los datos marcados.',
+    );
+
+    // Before the period the field itself refuses it; the API has the last word too.
+    pay.value = '01/12/2026';
+    pay.dispatchEvent(new Event('input'));
+    await settle();
+    await submit();
+    expect(query(el, '#payDate-error').textContent?.trim()).not.toBe(
+      'Elige la fecha de pago.',
+    );
+    ctrl.expectNone((r) => r.method === 'POST');
+
+    pay.value = '20/12/2026';
+    pay.dispatchEvent(new Event('input'));
+    await settle();
+    await submit();
+    ctrl
+      .expectOne((r) => r.method === 'POST')
+      .flush(
+        {
+          code: 'VALIDATION_FAILED',
+          message: 'Revisa los datos marcados.',
+          fields: {
+            payDate: 'La fecha de pago no puede ser anterior al período.',
+          },
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+    await new Promise((r) => setTimeout(r));
+    await settle();
+    expect(query(el, '#payDate-error').textContent?.trim()).toBe(
+      'La fecha de pago no puede ser anterior al período.',
+    );
+  });
+
+  it('stretches the list to include the suggestion when the latest run is long ago or far ahead', async () => {
+    const old = await open([
+      { periodStart: '2026-01-01', periodEnd: '2026-01-15' },
+    ]);
+    expect(old.select.value).toBe('2026-01-16');
+    expect(
+      old.select.options[old.select.options.length - 1].textContent?.trim(),
+    ).toBe('2ª quincena de enero 2026');
+
+    ctrl.verify();
+    TestBed.resetTestingModule();
+    const ahead = await open([
+      { periodStart: '2027-06-01', periodEnd: '2027-06-15' },
+    ]);
+    expect(ahead.select.value).toBe('2027-06-16');
+    expect(ahead.select.options[0].textContent?.trim()).toBe(
+      '2ª quincena de junio 2027',
+    );
   });
 });

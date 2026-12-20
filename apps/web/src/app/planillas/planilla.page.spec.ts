@@ -148,6 +148,7 @@ describe('PlanillaPage', () => {
   async function open(
     detail: PayrollRunDetail,
     permissions = ['planilla.preparar', 'planilla.aprobar'],
+    inputs: Record<string, string> = {},
   ) {
     TestBed.configureTestingModule({
       providers: [
@@ -169,6 +170,8 @@ describe('PlanillaPage', () => {
       .mockResolvedValue(true);
     const fixture = TestBed.createComponent(PlanillaPage);
     fixture.componentRef.setInput('id', 'r1');
+    for (const [k, v] of Object.entries(inputs))
+      fixture.componentRef.setInput(k, v);
     const el = fixture.nativeElement as HTMLElement;
     const settle = async () => {
       fixture.detectChanges();
@@ -428,6 +431,128 @@ describe('PlanillaPage', () => {
     fixture.detectChanges();
     expect(text(query(fixture.nativeElement, '[role="alert"]'))).toContain(
       'No encontramos esa planilla en esta empresa.',
+    );
+  });
+
+  it('confirms a new draft, and leaves calculating to who prepares runs', async () => {
+    const { el } = await open(run('borrador'), ['reportes.ver'], {
+      creada: '1',
+    });
+    expect(text(query(el, '[role="status"]'))).toBe(
+      'Creamos el borrador. Calcúlalo para ver el detalle por colaborador.',
+    );
+    expect(query(el, '.pt-empty-actions').children.length).toBe(0);
+    expect(text(query(el, '.pt-page-subtitle'))).toBe(
+      'Período 1–15 dic 2026 · pago 15 dic 2026',
+    );
+  });
+
+  it('sends a calculated run to review and recalculates', async () => {
+    const { el, answer } = await open(run('calculada'));
+    button(query(el, '.run-actions'), 'Enviar a revisión').click();
+    await answer(
+      '/submit',
+      run('en_revision', {
+        submittedBy: 'u1',
+        submittedAt: '2026-12-14T14:00:00Z',
+        alertCount: 0,
+      }),
+    );
+    expect(text(query(el, '[role="status"]'))).toBe(
+      'Enviamos la planilla a revisión.',
+    );
+    expect(text(query(el, '.pt-page-subtitle'))).toContain(
+      'enviada a revisión por Ana Rodríguez',
+    );
+
+    TestBed.resetTestingModule();
+    const again = await open(run('calculada'));
+    button(query(again.el, '.run-actions'), 'Recalcular').click();
+    await again.answer('/calculate', run('calculada', { people: {} }));
+    expect(text(query(again.el, '.pt-page-subtitle'))).toContain(
+      '· calculada el 14 dic 2026',
+    );
+  });
+
+  it('approves without the alert warning when there is none', async () => {
+    const { el, settle } = await open(
+      run('en_revision', { alertCount: 0, lines: [MARIA], employeeCount: 1 }),
+    );
+    expect(el.querySelector('.pt-alert-warning')).toBeNull();
+    button(query(el, '.run-actions'), 'Aprobar planilla').click();
+    await settle();
+    const dialog = query(el, 'dialog');
+    expect(text(dialog)).toContain('a 1 colaborador.');
+    expect(text(dialog)).not.toContain('sin resolver');
+    button(dialog, 'Cancelar').click();
+    await settle();
+    expect(dialog.hasAttribute('open')).toBe(false);
+  });
+
+  it('keeps the dialog open with the API field error when a payment date is refused', async () => {
+    const { el, settle, answer } = await open(
+      run('aprobada', { payDate: '2027-01-15' }),
+    );
+    button(query(el, '.run-actions'), 'Marcar como pagada').click();
+    await settle();
+    const dialog = query(el, 'dialog');
+    button(dialog, 'Marcar como pagada').click();
+    await answer('/pay', {
+      status: 400,
+      body: {
+        code: 'VALIDATION_FAILED',
+        message: 'Revisa los datos.',
+        fields: { paidAt: 'La fecha de pago no puede ser futura.' },
+      },
+    });
+    expect(dialog.hasAttribute('open')).toBe(true);
+    expect(text(dialog)).toContain('La fecha de pago no puede ser futura.');
+  });
+
+  it('shows the paid date, and toggles the calculation panel', async () => {
+    const { el, settle } = await open(
+      run('pagada', { paidAt: '2026-12-15', alertCount: 0, lines: [MARIA] }),
+    );
+    expect(text(query(el, '.pt-page-subtitle'))).toContain(
+      '· pagada el 15 dic 2026',
+    );
+    expect(el.querySelectorAll('.run-actions button').length).toBe(0);
+    const row = query<HTMLButtonElement>(el, '.row-btn');
+    row.click();
+    await settle();
+    query<HTMLButtonElement>(el, '[aria-label="Cerrar detalle"]').click();
+    await settle();
+    expect(el.querySelector('.how')).toBeNull();
+    row.click();
+    await settle();
+    row.click();
+    await settle();
+    expect(el.querySelector('.how')).toBeNull();
+  });
+
+  it('tells a load failure apart from a missing run', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: SessionStore,
+          useValue: { activeCompany: () => ({ id: 'c1' }), can: () => true },
+        },
+      ],
+    });
+    ctrl = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(PlanillaPage);
+    fixture.componentRef.setInput('id', 'r1');
+    fixture.detectChanges();
+    expect(text(fixture.nativeElement)).toContain('Cargando planilla…');
+    ctrl.expectOne(URL).flush(null, { status: 500, statusText: 'Error' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(text(query(fixture.nativeElement, '[role="alert"]'))).toContain(
+      'No pudimos cargar la planilla. Intenta de nuevo.',
     );
   });
 });

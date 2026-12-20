@@ -4,8 +4,8 @@ import {
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
-import { query } from '../../testing/dom';
+import { Router, provideRouter } from '@angular/router';
+import { button, query } from '../../testing/dom';
 import type { PayrollRunSummary } from '../core/api.types';
 import { SessionStore } from '../core/session.store';
 import { PlanillasPage } from './planillas.page';
@@ -53,6 +53,7 @@ describe('PlanillasPage', () => {
     runs: PayrollRunSummary[],
     permissions = ['planilla.preparar'],
     total = runs.length,
+    inputs: Record<string, unknown> = {},
   ) {
     TestBed.configureTestingModule({
       providers: [
@@ -74,6 +75,8 @@ describe('PlanillasPage', () => {
     });
     ctrl = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(PlanillasPage);
+    for (const [k, v] of Object.entries(inputs))
+      fixture.componentRef.setInput(k, v);
     fixture.detectChanges();
     const req = ctrl.expectOne((r) => r.url === URL);
     req.flush({ data: runs, meta: { page: 1, pageSize: 20, total } });
@@ -163,5 +166,74 @@ describe('PlanillasPage', () => {
     TestBed.resetTestingModule();
     const viewer = await open([], ['reportes.ver']);
     expect(viewer.el.querySelector('a[href="/planillas/nueva"]')).toBeNull();
+  });
+
+  it('pages through older runs and confirms a deleted draft', async () => {
+    const { el, req } = await open([summary({})], ['reportes.ver'], 45, {
+      pagina: '2',
+      borrada: '1',
+    });
+    expect(req.params.get('page')).toBe('2');
+    expect(text(query(el, '[role="status"]'))).toBe(
+      'Borramos el borrador de la planilla.',
+    );
+    expect(text(query(el, '.pt-pagination'))).toContain('Página 2 de 3');
+    const navigate = vi
+      .spyOn(TestBed.inject(Router), 'navigate')
+      .mockResolvedValue(true);
+    query<HTMLButtonElement>(el, '[aria-label="Página siguiente"]').click();
+    expect(navigate).toHaveBeenCalledWith([], {
+      queryParams: { pagina: 3, borrada: null },
+      queryParamsHandling: 'merge',
+    });
+    query<HTMLButtonElement>(el, '[aria-label="Página anterior"]').click();
+    expect(navigate).toHaveBeenLastCalledWith([], {
+      queryParams: { pagina: null, borrada: null },
+      queryParamsHandling: 'merge',
+    });
+  });
+
+  it('offers to retry when the list fails to load', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: SessionStore,
+          useValue: {
+            activeCompany: () => ({
+              id: 'c1',
+              legalName: 'X',
+              payFrequency: 'mensual',
+            }),
+            can: () => false,
+          },
+        },
+      ],
+    });
+    ctrl = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(PlanillasPage);
+    const el = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    expect(text(el)).toContain('Cargando planillas…');
+    ctrl
+      .expectOne((r) => r.url === URL)
+      .flush(null, { status: 500, statusText: 'Error' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(text(query(el, '.pt-page-subtitle'))).toBe('X · pago mensual');
+    expect(text(query(el, '[role="alert"]'))).toContain(
+      'No pudimos cargar las planillas',
+    );
+    button(el, 'Reintentar').click();
+    fixture.detectChanges();
+    await Promise.resolve();
+    ctrl
+      .expectOne((r) => r.url === URL)
+      .flush({ data: [], meta: { page: 1, pageSize: 20, total: 0 } });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(text(query(el, '.pt-empty-title'))).toBe('Aún no hay planillas');
   });
 });
