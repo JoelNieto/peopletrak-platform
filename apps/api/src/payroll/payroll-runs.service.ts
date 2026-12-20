@@ -7,11 +7,13 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import {
+  authUser,
   companies,
   type Database,
   employees,
   employeeSalaryHistory,
   loadLegalTables,
+  memberships,
   payrollLines,
   payrollRuns,
   type Tx,
@@ -114,6 +116,8 @@ export interface PayrollRunDetail extends PayrollRunSummary {
   previousRun: { id: string; periodStart: string; periodEnd: string } | null;
   alertCount: number;
   lines: PayrollRunLine[];
+  /** Names of the members who created, calculated, sent, returned or approved the run. */
+  people: Record<string, string>;
 }
 
 const STATUS_LABEL: Record<PayrollStatus, string> = {
@@ -383,11 +387,34 @@ export class PayrollRunsService {
         };
       });
 
+      const summary = await this.summary(tx, run.id);
+      const actorIds = [
+        summary.createdBy,
+        summary.calculatedBy,
+        summary.submittedBy,
+        summary.returnedBy,
+        summary.approvedBy,
+      ].filter((id): id is string => Boolean(id));
+      // Only members of this organization: a name never leaks across tenants.
+      const actors = actorIds.length
+        ? await tx
+            .select({ id: authUser.id, name: authUser.name })
+            .from(memberships)
+            .innerJoin(authUser, eq(authUser.id, memberships.userId))
+            .where(
+              and(
+                eq(memberships.organizationId, m.organizationId),
+                inArray(memberships.userId, actorIds),
+              ),
+            )
+        : [];
+
       return {
-        ...(await this.summary(tx, run.id)),
+        ...summary,
         previousRun: previousRun ?? null,
         alertCount: lines.reduce((n, l) => n + l.alerts.length, 0),
         lines,
+        people: Object.fromEntries(actors.map((a) => [a.id, a.name])),
       };
     });
   }

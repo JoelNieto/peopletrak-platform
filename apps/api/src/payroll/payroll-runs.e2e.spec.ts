@@ -127,6 +127,11 @@ describe.skipIf(!base)('payroll runs (e2e)', () => {
       payDate: '2026-10-10',
     }).expect(400);
     expect(Object.keys(early.body.fields)).toEqual(['payDate']);
+    const impossible = await post(path, rrhh, {
+      periodStart: '2026-10-16',
+      payDate: '2026-02-31',
+    }).expect(400);
+    expect(impossible.body.fields.payDate).toBe('Elige la fecha de pago.');
     await post(path, consulta, {
       periodStart: '2026-10-16',
       payDate: '2026-10-31',
@@ -264,6 +269,13 @@ describe.skipIf(!base)('payroll runs (e2e)', () => {
       employeeCount: 2,
       approvedAt: expect.any(String),
     });
+
+    // The detail names who did each step, for the screen («calculada por …»).
+    const detail = await get(`/payroll-runs/${run1}`, consulta).expect(200);
+    const d = detail.body.data;
+    expect(d.people[d.calculatedBy]).toBe('rrhh');
+    expect(d.people[d.submittedBy]).toBe('rrhh');
+    expect(d.people[d.approvedBy]).toBe('Admin');
 
     await post(`/payroll-runs/${run1}/calculate`, rrhh).expect(409);
     await post(`/payroll-runs/${run1}/return`, admin, {

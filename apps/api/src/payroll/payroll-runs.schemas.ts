@@ -1,7 +1,8 @@
 import { z } from 'zod';
+import { isRealIsoDate } from '../employees/employees.schemas';
 
-const isoDate = (message: string) =>
-  z.string().regex(/^\d{4}-\d{2}-\d{2}$/, message);
+/** A real `AAAA-MM-DD` day: `2026-02-31` is refused, as for employees (FR-FEC-15). */
+const isoDate = (message: string) => z.string().refine(isRealIsoDate, message);
 
 export const createPayrollRunSchema = z.object({
   periodStart: isoDate('Elige el inicio del período.'),

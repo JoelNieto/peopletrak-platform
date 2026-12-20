@@ -1,0 +1,433 @@
+import { provideHttpClient } from '@angular/common/http';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { button, query } from '../../testing/dom';
+import type {
+  PayrollRunDetail,
+  PayrollRunLine,
+  PayrollStatus,
+} from '../core/api.types';
+import { SessionStore } from '../core/session.store';
+import { PlanillaPage } from './planilla.page';
+
+const URL = '/api/v1/payroll-runs/r1';
+
+const MARIA: PayrollRunLine = {
+  employeeId: 'e1',
+  firstName: 'María',
+  lastName: 'González',
+  position: 'Analista contable',
+  gross: '925.00',
+  deductions: '177.04',
+  net: '747.96',
+  employerCost: '1061.44',
+  previousNet: '700.00',
+  netDifference: '47.96',
+  alerts: [],
+  result: {
+    lines: [
+      {
+        code: 'SALARIO',
+        label: 'Salario quincenal',
+        kind: 'earning',
+        amount: '925.00',
+        formula: '1,850.00 ÷ 2',
+      },
+      {
+        code: 'CSS',
+        label: 'Seguro Social (CSS)',
+        kind: 'deduction',
+        amount: '90.19',
+        formula: '9.75% × 925.00',
+        tableVersion: 'CSS 2025-04',
+      },
+      {
+        code: 'SE',
+        label: 'Seguro Educativo',
+        kind: 'deduction',
+        amount: '11.56',
+        formula: '1.25% × 925.00',
+      },
+      {
+        code: 'ISR',
+        label: 'Impuesto sobre la renta',
+        kind: 'deduction',
+        amount: '75.29',
+        formula: 'Proyección anual 24,050.00',
+      },
+      {
+        code: 'CSS_PATRONAL',
+        label: 'CSS patronal',
+        kind: 'employer',
+        amount: '122.56',
+        formula: '13.25% × 925.00',
+      },
+    ],
+    tableVersions: {
+      css: 'CSS 2025-04',
+      isr: 'ISR 2026',
+      seguroEducativo: 'SE 2026',
+    },
+  },
+};
+const JORGE: PayrollRunLine = {
+  ...MARIA,
+  employeeId: 'e2',
+  firstName: 'Jorge',
+  lastName: 'Him',
+  previousNet: null,
+  netDifference: null,
+  alerts: [
+    {
+      code: 'NO_BANK_ACCOUNT',
+      message:
+        'Falta la cuenta bancaria: no se podrá incluir en el archivo ACH.',
+    },
+  ],
+};
+
+function run(
+  status: PayrollStatus,
+  over: Partial<PayrollRunDetail> = {},
+): PayrollRunDetail {
+  const calculated = status !== 'borrador';
+  return {
+    id: 'r1',
+    companyId: 'c1',
+    kind: 'regular',
+    frequency: 'quincenal',
+    periodStart: '2026-12-01',
+    periodEnd: '2026-12-15',
+    payDate: '2026-12-15',
+    status,
+    employeeCount: calculated ? 2 : 0,
+    totals: calculated
+      ? {
+          gross: '1850.00',
+          deductions: '354.08',
+          net: '1495.92',
+          employerCost: '2122.88',
+        }
+      : {
+          gross: '0.00',
+          deductions: '0.00',
+          net: '0.00',
+          employerCost: '0.00',
+        },
+    tableVersions: null,
+    createdBy: 'u1',
+    calculatedBy: calculated ? 'u1' : null,
+    calculatedAt: calculated ? '2026-12-14T13:12:00Z' : null,
+    submittedBy: null,
+    submittedAt: null,
+    returnedBy: null,
+    returnedAt: null,
+    returnComment: null,
+    approvedBy: null,
+    approvedAt: null,
+    paidAt: null,
+    createdAt: '2026-12-14T13:00:00Z',
+    previousRun: calculated
+      ? { id: 'r0', periodStart: '2026-11-16', periodEnd: '2026-11-30' }
+      : null,
+    alertCount: calculated ? 1 : 0,
+    lines: calculated ? [MARIA, JORGE] : [],
+    people: { u1: 'Ana Rodríguez', u2: 'Joel Nieto' },
+    ...over,
+  };
+}
+
+describe('PlanillaPage', () => {
+  let ctrl: HttpTestingController;
+  let navigate: ReturnType<typeof vi.spyOn>;
+
+  async function open(
+    detail: PayrollRunDetail,
+    permissions = ['planilla.preparar', 'planilla.aprobar'],
+  ) {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: SessionStore,
+          useValue: {
+            activeCompany: () => ({ id: 'c1' }),
+            can: (p: string) => permissions.includes(p),
+          },
+        },
+      ],
+    });
+    ctrl = TestBed.inject(HttpTestingController);
+    navigate = vi
+      .spyOn(TestBed.inject(Router), 'navigate')
+      .mockResolvedValue(true);
+    const fixture = TestBed.createComponent(PlanillaPage);
+    fixture.componentRef.setInput('id', 'r1');
+    const el = fixture.nativeElement as HTMLElement;
+    const settle = async () => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    fixture.detectChanges();
+    ctrl.expectOne(URL).flush({ data: detail });
+    await settle();
+    const dialog = query<HTMLDialogElement>(el, 'dialog');
+    dialog.showModal ??= () => dialog.setAttribute('open', '');
+    dialog.close ??= () => {
+      dialog.removeAttribute('open');
+      dialog.dispatchEvent(new Event('close'));
+    };
+    /** Answers a cycle action, then the detail reload that follows it. */
+    const answer = async (
+      path: string,
+      reply: PayrollRunDetail | { status: number; body: object },
+    ) => {
+      await Promise.resolve();
+      const req = ctrl.expectOne(`${URL}${path}`);
+      if (
+        'status' in reply &&
+        typeof reply.status === 'number' &&
+        'body' in reply
+      ) {
+        req.flush(reply.body, { status: reply.status, statusText: 'Error' });
+      } else {
+        req.flush({ data: reply });
+        await new Promise((r) => setTimeout(r));
+        await Promise.resolve();
+        ctrl.expectOne(URL).flush({ data: reply });
+      }
+      await new Promise((r) => setTimeout(r));
+      await settle();
+      return req.request;
+    };
+    return { el, settle, answer };
+  }
+  afterEach(() => ctrl.verify());
+
+  const text = (el: Element) =>
+    el.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+
+  it('shows totals, the line per employee with deductions and the difference, and alerts (FR-CIC-03/04)', async () => {
+    const { el } = await open(run('calculada'));
+    expect(text(query(el, 'h1'))).toBe('1ª quincena de diciembre 2026');
+    expect(text(query(el, '.pt-page-subtitle'))).toBe(
+      'Período 1–15 dic 2026 · pago 15 dic 2026 · calculada por Ana Rodríguez el 14 dic 2026, 8:12 a. m.',
+    );
+    expect(text(query(el, '[aria-current="step"]'))).toContain('Calculada');
+    const hero = query(el, '.total-hero');
+    expect(text(query(hero, '.total-value'))).toBe('B/. 1,495.92');
+    expect(text(query(hero, '.total-meta'))).toBe('2 colaboradores');
+
+    const [maria, jorge] = [...el.querySelectorAll('tbody tr')].map((tr) =>
+      [...tr.querySelectorAll('td')].map(text),
+    );
+    expect(maria).toEqual([
+      'María GonzálezAnalista contable', // name + position line
+      '925.00',
+      '90.19',
+      '11.56',
+      '75.29',
+      '0.00',
+      '747.96',
+      '+47.96',
+    ]);
+    expect(jorge[0]).toContain('Jorge Him, con alertas');
+    expect(jorge[7]).toBe('Nuevo');
+    expect(text(query(el, '.pt-alert-warning'))).toContain(
+      '1 alerta antes de aprobar Jorge Him: Falta la cuenta bancaria',
+    );
+  });
+
+  it('explains how a line was calculated, with employer contributions and table versions', async () => {
+    const { el, settle } = await open(run('calculada'));
+    expect(el.querySelector('.how')).toBeNull();
+    query<HTMLButtonElement>(el, '.row-btn').click();
+    await settle();
+    const how = text(query(el, '.how'));
+    expect(how).toContain('Salario quincenal 1,850.00 ÷ 2 925.00');
+    expect(how).toContain('Seguro Social (CSS) 9.75% × 925.00 −90.19');
+    expect(text(query(el, '.how-net'))).toBe('Neto a pagarB/. 747.96'); // dt + dd
+    expect(how).toContain('Aporte patronal: CSS patronal 122.56.');
+    expect(how).toContain(
+      'Tablas aplicadas: CSS 2025-04 · ISR 2026 · SE 2026.',
+    );
+    expect(query(el, 'tbody tr[aria-selected="true"]')).toBeTruthy();
+  });
+
+  it('offers only the actions the status and the permissions allow (FR-CIC-06/08)', async () => {
+    const actions = async (status: PayrollStatus, permissions?: string[]) => {
+      TestBed.resetTestingModule();
+      const { el } = await open(run(status), permissions);
+      return [...el.querySelectorAll('.run-actions button')].map(text);
+    };
+    expect(await actions('borrador')).toEqual(['Borrar borrador', 'Calcular']);
+    expect(await actions('calculada')).toEqual([
+      'Recalcular',
+      'Enviar a revisión',
+    ]);
+    expect(await actions('en_revision')).toEqual([
+      'Devolver a borrador',
+      'Aprobar planilla',
+    ]);
+    expect(await actions('aprobada')).toEqual(['Marcar como pagada']);
+    expect(await actions('pagada')).toEqual([]);
+    // RR. HH. prepares but does not approve; consulta only looks.
+    expect(await actions('en_revision', ['planilla.preparar'])).toEqual([]);
+    expect(await actions('calculada', [])).toEqual([]);
+  });
+
+  it('calculates a draft and shows the result', async () => {
+    const { el, answer } = await open(run('borrador'));
+    expect(text(query(el, '.pt-empty-title'))).toBe(
+      'Todavía no está calculada',
+    );
+    button(query(el, '.run-actions'), 'Calcular').click();
+    const req = await answer('/calculate', run('calculada'));
+    expect(req.method).toBe('POST');
+    expect(text(query(el, '[role="status"]'))).toBe('Calculamos la planilla.');
+    expect(el.querySelectorAll('tbody tr').length).toBe(2);
+  });
+
+  it('shows why a calculation failed', async () => {
+    const { el, answer } = await open(run('borrador'));
+    button(query(el, '.run-actions'), 'Calcular').click();
+    await answer('/calculate', {
+      status: 422,
+      body: {
+        code: 'LEGAL_TABLES_UNAVAILABLE',
+        message: 'No hay tablas legales vigentes para el período.',
+      },
+    });
+    expect(text(query(el, '.pt-alert-danger'))).toBe(
+      'No hay tablas legales vigentes para el período.',
+    );
+  });
+
+  it('returns to draft only with a comment, and shows it (FR-CIC-06)', async () => {
+    const { el, settle, answer } = await open(run('en_revision'));
+    button(query(el, '.run-actions'), 'Devolver a borrador').click();
+    await settle();
+    const dialog = query(el, 'dialog');
+    button(dialog, 'Devolver a borrador').click();
+    await settle();
+    expect(text(query(dialog, 'pt-field-error'))).toBe(
+      'Explica qué hay que corregir.',
+    );
+
+    const comment = query<HTMLTextAreaElement>(dialog, '#comment');
+    comment.value = 'Falta la cuenta de Jorge.';
+    comment.dispatchEvent(new Event('input'));
+    button(dialog, 'Devolver a borrador').click();
+    const req = await answer(
+      '/return',
+      run('borrador', {
+        returnedBy: 'u2',
+        returnedAt: '2026-12-14T15:00:00Z',
+        returnComment: 'Falta la cuenta de Jorge.',
+      }),
+    );
+    expect(req.body).toEqual({ comment: 'Falta la cuenta de Jorge.' });
+    expect(text(query(el, '[role="note"]'))).toBe(
+      'Devuelta a borrador por Joel Nieto Falta la cuenta de Jorge.',
+    );
+    expect(text(query(el, '[role="status"]'))).toBe(
+      'Devolvimos la planilla a borrador.',
+    );
+  });
+
+  it('approves after confirming, with the net and the open alerts in view (FR-CIC-07)', async () => {
+    const { el, settle, answer } = await open(run('en_revision'));
+    button(query(el, '.run-actions'), 'Aprobar planilla').click();
+    await settle();
+    const dialog = query(el, 'dialog');
+    expect(text(dialog)).toContain(
+      'Neto a pagar B/. 1,495.92 a 2 colaboradores.',
+    );
+    expect(text(dialog)).toContain('Tiene 1 alerta sin resolver.');
+    button(dialog, 'Aprobar planilla').click();
+    await answer(
+      '/approve',
+      run('aprobada', { approvedBy: 'u2', approvedAt: '2026-12-14T16:00:00Z' }),
+    );
+    expect(text(query(el, '.pt-page-subtitle'))).toContain(
+      'aprobada por Joel Nieto',
+    );
+    expect(text(query(el, '[role="status"]'))).toBe(
+      'Aprobamos la planilla. Ya no se puede cambiar.',
+    );
+  });
+
+  it('marks an approved run as paid on a date that is not in the future (FR-CIC-09)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-20T15:00:00Z'));
+    try {
+      const { el, settle, answer } = await open(run('aprobada'));
+      button(query(el, '.run-actions'), 'Marcar como pagada').click();
+      await settle();
+      const dialog = query(el, 'dialog');
+      expect(query<HTMLInputElement>(dialog, '#paidAt').value).toBe(
+        '15/12/2026',
+      );
+      button(dialog, 'Marcar como pagada').click();
+      const req = await answer('/pay', run('pagada', { paidAt: '2026-12-15' }));
+      expect(req.body).toEqual({ paidAt: '2026-12-15' });
+      expect(text(query(el, '.pt-page-subtitle'))).toContain(
+        'pagada el 15 dic 2026',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('deletes a draft after confirming and goes back to the list (FR-CIC-10)', async () => {
+    const { el, settle } = await open(run('borrador'));
+    button(query(el, '.run-actions'), 'Borrar borrador').click();
+    await settle();
+    button(query(el, 'dialog'), 'Borrar borrador').click();
+    await Promise.resolve();
+    const req = ctrl.expectOne(URL);
+    expect(req.request.method).toBe('DELETE');
+    req.flush(null, { status: 204, statusText: 'No Content' });
+    await new Promise((r) => setTimeout(r));
+    expect(navigate).toHaveBeenCalledWith(['/planillas'], {
+      queryParams: { borrada: 1 },
+    });
+  });
+
+  it('says so when the run does not exist', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: SessionStore,
+          useValue: { activeCompany: () => ({ id: 'c1' }), can: () => true },
+        },
+      ],
+    });
+    ctrl = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(PlanillaPage);
+    fixture.componentRef.setInput('id', 'r1');
+    fixture.detectChanges();
+    ctrl
+      .expectOne(URL)
+      .flush(
+        { code: 'PAYROLL_RUN_NOT_FOUND' },
+        { status: 404, statusText: 'Not Found' },
+      );
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(text(query(fixture.nativeElement, '[role="alert"]'))).toContain(
+      'No encontramos esa planilla en esta empresa.',
+    );
+  });
+});
