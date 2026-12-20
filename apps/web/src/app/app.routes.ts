@@ -1,4 +1,6 @@
+import { inject } from '@angular/core';
 import type { Route } from '@angular/router';
+import { firstSettingsPath } from './configuracion/settings-nav';
 import {
   appGuard,
   companyGuard,
@@ -6,6 +8,7 @@ import {
   permissionGuard,
   signedInGuard,
 } from './core/guards';
+import { SessionStore } from './core/session.store';
 import { Shell } from './layout/shell';
 
 const section = (
@@ -73,6 +76,7 @@ export const appRoutes: Route[] = [
       {
         path: 'empresa/nueva',
         title: 'Configura tu empresa · Peopletrak',
+        canActivate: [permissionGuard('empresas.gestionar')],
         loadComponent: () =>
           import('./empresa/nueva-empresa.page').then(
             (m) => m.NuevaEmpresaPage,
@@ -179,7 +183,34 @@ export const appRoutes: Route[] = [
       {
         path: 'configuracion',
         pathMatch: 'full',
-        redirectTo: 'configuracion/usuarios',
+        // The first section the member can open.
+        redirectTo: () => {
+          const session = inject(SessionStore);
+          return firstSettingsPath((p) => session.can(p)) ?? '/inicio';
+        },
+      },
+      {
+        path: 'configuracion/empresas',
+        title: 'Empresas · Peopletrak',
+        canActivate: [permissionGuard('empresas.gestionar')],
+        loadComponent: () =>
+          import('./configuracion/empresas.page').then((m) => m.EmpresasPage),
+      },
+      {
+        path: 'configuracion/empresas/:id',
+        title: 'Empresa · Peopletrak',
+        canActivate: [permissionGuard('empresas.gestionar')],
+        loadComponent: () =>
+          import('./configuracion/empresa.page').then((m) => m.EmpresaPage),
+      },
+      {
+        path: 'configuracion/organizacion',
+        title: 'Organización · Peopletrak',
+        canActivate: [permissionGuard('organizacion.gestionar')],
+        loadComponent: () =>
+          import('./configuracion/organizacion.page').then(
+            (m) => m.OrganizacionPage,
+          ),
       },
       {
         path: 'configuracion/usuarios',

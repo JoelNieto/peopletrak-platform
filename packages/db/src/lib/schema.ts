@@ -119,7 +119,9 @@ export const companies = pgTable(
     /** Riesgos profesionales rate assigned by the CSS, in percent. */
     riskRate: numeric('risk_rate', { precision: 5, scale: 2 }).notNull(),
     payFrequency: payFrequency('pay_frequency').notNull(),
+    /** Source account of the ACH file (FRD-08): bank, type and encrypted number. */
     bankCode: text('bank_code'),
+    bankAccountType: bankAccountType('bank_account_type'),
     bankAccountEncrypted: text('bank_account_encrypted'),
     bankAccountLast4: text('bank_account_last4'),
     hasSeveranceFund: boolean('has_severance_fund').notNull().default(false),

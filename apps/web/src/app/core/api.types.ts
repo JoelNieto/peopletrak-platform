@@ -35,6 +35,31 @@ export interface Company {
   riskRate: string;
 }
 
+/** One company for its settings page; the account comes masked. */
+export interface CompanyDetail extends Company {
+  economicActivity: string | null;
+  address: string | null;
+  phone: string | null;
+  contactEmail: string | null;
+  bankCode: string | null;
+  bankAccountType: 'ahorros' | 'corriente' | null;
+  /** «•••4821». */
+  bankAccount: string | null;
+  activeEmployeeCount: number;
+  /** Any run fixes the pay frequency. */
+  payrollRunCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OrganizationDetail {
+  id: string;
+  name: string;
+  companyCount: number;
+  memberCount: number;
+  createdAt: string;
+}
+
 export type EmployeeStatusFilter =
   'activos' | 'inactivos' | 'incompletos' | 'todos';
 
