@@ -8,12 +8,15 @@ describe('NuevaEmpresaPage', () => {
   const createCompany = vi.fn();
   let navigate: ReturnType<typeof vi.spyOn>;
 
-  async function open() {
+  async function open(companies: { id: string }[] = []) {
     createCompany.mockReset();
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
-        { provide: SessionStore, useValue: { createCompany } },
+        {
+          provide: SessionStore,
+          useValue: { createCompany, companies: () => companies },
+        },
       ],
     });
     navigate = vi
@@ -54,6 +57,9 @@ describe('NuevaEmpresaPage', () => {
       address: '',
       phone: '',
       contactEmail: '',
+      bankCode: '',
+      bankAccountType: '',
+      bankAccount: '',
     });
   });
 
@@ -68,11 +74,28 @@ describe('NuevaEmpresaPage', () => {
     expect(body.legalName).toBe('Comercial Las Brisas, S.A.');
   });
 
-  it('goes to the employees list after creating the company', async () => {
-    const { submit } = await open();
+  it('goes to the employees list after creating the first company', async () => {
+    const { el, submit } = await open();
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe(
+      'Configura tu empresa',
+    );
+    expect(el.textContent).not.toContain('Cancelar');
     createCompany.mockResolvedValue({ id: 'c1' });
     await submit();
     expect(navigate).toHaveBeenCalledWith('/colaboradores');
+  });
+
+  it('opens the settings of another company after creating it (FR-EMP-06)', async () => {
+    const { el, submit } = await open([{ id: 'c0' }]);
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('Nueva empresa');
+    expect(query(el, 'a.pt-btn-secondary').getAttribute('href')).toBe(
+      '/configuracion/empresas',
+    );
+    createCompany.mockResolvedValue({ id: 'c2' });
+    await submit();
+    expect(navigate).toHaveBeenCalledWith(
+      '/configuracion/empresas/c2?creada=1',
+    );
   });
 
   it('shows the API message and the error under each field', async () => {

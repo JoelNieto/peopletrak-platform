@@ -10,6 +10,8 @@ export const PERMISSIONS = [
   'salarios.ver',
   'datos_sensibles.ver',
   'usuarios.gestionar',
+  /** Organization name and settings: administrators only. */
+  'organizacion.gestionar',
   'planilla.preparar',
   'planilla.aprobar',
   'reportes.ver',
