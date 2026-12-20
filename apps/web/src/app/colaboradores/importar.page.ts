@@ -196,9 +196,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
           <details class="issues warnings">
             <summary>
               {{ fmtInt(p.warnings.length) }}
-              {{
-                p.warnings.length === 1 ? 'colaborador' : 'colaboradores'
-              }}
+              {{ p.warnings.length === 1 ? 'colaborador' : 'colaboradores' }}
               sin cuenta bancaria (se importan igual)
             </summary>
             <ul>
