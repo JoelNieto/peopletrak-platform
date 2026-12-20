@@ -26,7 +26,121 @@ import { FieldError } from '../ui/field-error';
   selector: 'pt-cambiar-salario',
   imports: [ReactiveFormsModule, RouterLink, FieldError, DateField],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  templateUrl: './cambiar-salario.page.html',
+  template: `
+    <nav aria-label="Ruta" class="breadcrumb">
+      <a routerLink="/colaboradores">Colaboradores</a> /
+      <a [routerLink]="['/colaboradores', id()]">{{
+        e() ? e()!.firstName + ' ' + e()!.lastName : 'Expediente'
+      }}</a>
+      / Cambiar salario
+    </nav>
+    <header>
+      <h1 class="pt-page-title">Cambiar salario</h1>
+      @if (e(); as e) {
+        <p class="pt-page-subtitle">
+          {{ e.firstName }} {{ e.lastName }} · {{ e.position }}
+          @if (e.monthlySalary) {
+            · hoy <span class="pt-num">{{ fmtBalboas(e.monthlySalary) }}</span>
+          }
+        </p>
+      }
+    </header>
+
+    <form
+      class="pt-card pt-form form-card"
+      [formGroup]="form"
+      (ngSubmit)="submit()"
+      novalidate
+    >
+      @if (error()) {
+        <div class="pt-alert pt-alert-danger" role="alert">
+          <p class="pt-alert-text">{{ error() }}</p>
+        </div>
+      }
+      <p class="pt-hint">
+        El salario anterior queda en el historial. Las planillas en cálculo o en
+        revisión que usen el salario anterior vuelven a borrador; las aprobadas
+        no cambian.
+      </p>
+
+      <div class="pt-form-grid">
+        <div class="pt-field">
+          <label class="pt-label pt-required" for="monthlySalary"
+            >Nuevo salario mensual</label
+          >
+          <span class="pt-input-affix">
+            <span class="pt-affix" aria-hidden="true">B/.</span>
+            <input
+              id="monthlySalary"
+              class="pt-input pt-input-num"
+              formControlName="monthlySalary"
+              inputmode="decimal"
+              aria-label="Nuevo salario mensual en balboas"
+              [attr.aria-invalid]="!!err('monthlySalary')"
+              [attr.aria-describedby]="
+                err('monthlySalary') ? 'monthlySalary-error' : null
+              "
+            />
+          </span>
+          @if (err('monthlySalary'); as m) {
+            <pt-field-error id="monthlySalary-error" [message]="m" />
+          }
+        </div>
+        <div class="pt-field">
+          <label class="pt-label pt-required" for="validFrom">Rige desde</label>
+          <pt-date-field
+            inputId="validFrom"
+            label="Rige desde"
+            formControlName="validFrom"
+            [min]="range().min"
+            [max]="range().max"
+            [error]="err('validFrom')"
+          />
+        </div>
+      </div>
+      <div class="pt-form-grid">
+        <div class="pt-field">
+          <label class="pt-label" for="position">Nuevo cargo</label>
+          <input
+            id="position"
+            class="pt-input"
+            formControlName="position"
+            [placeholder]="e()?.position ?? ''"
+            aria-describedby="position-hint"
+          />
+          <span class="pt-hint" id="position-hint"
+            >Déjalo vacío si el cargo no cambia.</span
+          >
+        </div>
+        <div class="pt-field">
+          <label class="pt-label pt-required" for="reason">Motivo</label>
+          <input
+            id="reason"
+            class="pt-input"
+            formControlName="reason"
+            maxlength="200"
+            placeholder="Ajuste anual, promoción…"
+            [attr.aria-invalid]="!!err('reason')"
+            [attr.aria-describedby]="err('reason') ? 'reason-error' : null"
+          />
+          @if (err('reason'); as m) {
+            <pt-field-error id="reason-error" [message]="m" />
+          }
+        </div>
+      </div>
+
+      <div class="pt-form-actions">
+        <a
+          class="pt-btn pt-btn-secondary"
+          [routerLink]="['/colaboradores', id()]"
+          >Cancelar</a
+        >
+        <button class="pt-btn pt-btn-primary" type="submit" [disabled]="busy()">
+          {{ busy() ? 'Guardando…' : 'Guardar cambio de salario' }}
+        </button>
+      </div>
+    </form>
+  `,
 })
 export class CambiarSalarioPage {
   private readonly http = inject(HttpClient);

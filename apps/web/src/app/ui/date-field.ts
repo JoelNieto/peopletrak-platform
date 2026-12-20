@@ -53,8 +53,381 @@ import { Icon } from './icon';
   selector: 'pt-date-field',
   imports: [FieldError, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  templateUrl: './date-field.html',
-  styleUrl: './date-field.css',
+  template: `
+    <div class="df-input">
+      <input
+        #field
+        [id]="inputId()"
+        class="pt-input df-text"
+        type="text"
+        inputmode="numeric"
+        autocomplete="off"
+        placeholder="DD/MM/AAAA"
+        maxlength="10"
+        [value]="text()"
+        [disabled]="disabled()"
+        [attr.aria-invalid]="message() ? true : null"
+        [attr.aria-describedby]="describedBy()"
+        (input)="onInput(field)"
+        (blur)="onBlur()"
+        (keydown)="onFieldKey($event)"
+      />
+      <button
+        type="button"
+        class="pt-icon-btn df-trigger"
+        aria-label="Abrir calendario"
+        aria-haspopup="dialog"
+        [attr.aria-expanded]="open()"
+        [disabled]="disabled()"
+        (click)="toggle()"
+      >
+        <pt-icon name="calendar" />
+      </button>
+    </div>
+    <span class="pt-visually-hidden" [id]="inputId() + '-format'"
+      >Formato DD/MM/AAAA</span
+    >
+    @if (message(); as m) {
+      <pt-field-error [id]="inputId() + '-error'" [message]="m" />
+    }
+    @if (open()) {
+      <div class="df-backdrop" aria-hidden="true"></div>
+      <div
+        class="df-pop"
+        role="dialog"
+        aria-modal="true"
+        [attr.aria-label]="dialogLabel()"
+        (keydown)="onDialogKey($event)"
+      >
+        <span class="df-handle" aria-hidden="true"></span>
+        <p class="df-sheet-title" aria-hidden="true">{{ label() }}</p>
+        <div class="df-head">
+          <button
+            type="button"
+            class="pt-icon-btn"
+            aria-label="Mes anterior"
+            [disabled]="!canPrev()"
+            (click)="shiftMonth(-1)"
+          >
+            <pt-icon name="chevronLeft" />
+          </button>
+          <div class="df-selects">
+            <span class="df-select-wrap">
+              <select
+                class="df-select"
+                aria-label="Mes"
+                (change)="pickMonth($any($event.target).value)"
+              >
+                @for (m of months; track $index) {
+                  <option
+                    [value]="$index + 1"
+                    [selected]="$index + 1 === viewMonth()"
+                  >
+                    {{ m }}
+                  </option>
+                }
+              </select>
+              <pt-icon name="chevronDown" [size]="16" />
+            </span>
+            <span class="df-select-wrap">
+              <select
+                class="df-select"
+                aria-label="Año"
+                (change)="pickYear($any($event.target).value)"
+              >
+                @for (y of years(); track y) {
+                  <option [value]="y" [selected]="y === viewYear()">
+                    {{ y }}
+                  </option>
+                }
+              </select>
+              <pt-icon name="chevronDown" [size]="16" />
+            </span>
+          </div>
+          <button
+            type="button"
+            class="pt-icon-btn"
+            aria-label="Mes siguiente"
+            [disabled]="!canNext()"
+            (click)="shiftMonth(1)"
+          >
+            <pt-icon name="chevronRight" />
+          </button>
+        </div>
+        <p class="pt-visually-hidden" aria-live="polite">{{ monthTitle() }}</p>
+        <div class="df-grid" role="grid" [attr.aria-label]="monthTitle()">
+          <div class="df-row" role="row">
+            @for (w of weekdays; track $index) {
+              <span
+                class="df-dow"
+                role="columnheader"
+                [attr.aria-label]="weekdayNames[$index]"
+                >{{ w }}</span
+              >
+            }
+          </div>
+          @for (week of weeks(); track week[0].iso) {
+            <div class="df-row" role="row">
+              @for (day of week; track day.iso) {
+                <span
+                  role="gridcell"
+                  [attr.aria-selected]="isSelected(day.iso)"
+                >
+                  <button
+                    type="button"
+                    class="df-day"
+                    [class.df-out]="!day.inMonth"
+                    [class.df-today]="day.iso === today"
+                    [class.df-selected]="isSelected(day.iso)"
+                    [attr.aria-current]="day.iso === today ? 'date' : null"
+                    [attr.aria-disabled]="allowed(day.iso) ? null : true"
+                    [attr.aria-label]="dayLabel(day.iso)"
+                    [tabindex]="day.iso === active() ? 0 : -1"
+                    (click)="select(day.iso)"
+                  >
+                    {{ day.day }}
+                  </button>
+                </span>
+              }
+            </div>
+          }
+        </div>
+        <div class="df-foot">
+          @if (todayAllowed()) {
+            <button
+              type="button"
+              class="pt-btn pt-btn-ghost pt-btn-sm"
+              (click)="select(today)"
+            >
+              Hoy
+            </button>
+          } @else {
+            <span class="df-note">Hoy está fuera del rango</span>
+          }
+          <button
+            type="button"
+            class="pt-btn pt-btn-ghost pt-btn-sm"
+            (click)="close()"
+          >
+            Cancelar
+          </button>
+        </div>
+      </div>
+    }
+  `,
+  styles: `
+    :host {
+      position: relative;
+      display: block;
+    }
+
+    .df-input {
+      position: relative;
+      display: flex;
+    }
+    .df-text {
+      flex: 1;
+      min-width: 0;
+      padding-right: 44px;
+      font-variant-numeric: tabular-nums;
+    }
+    .df-trigger {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+    }
+
+    /* The scrim behind the mobile sheet; desktop has none. */
+    .df-backdrop {
+      display: none;
+    }
+
+    .df-pop {
+      position: absolute;
+      top: calc(40px + var(--space-1));
+      left: 0;
+      z-index: 41;
+      width: 312px;
+      box-sizing: border-box;
+      padding: var(--space-3);
+      background: var(--surface-raised);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-md);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .df-pop {
+        animation: df-in 120ms ease-out;
+      }
+    }
+    @keyframes df-in {
+      from {
+        opacity: 0;
+        transform: translateY(-4px);
+      }
+    }
+
+    .df-handle,
+    .df-sheet-title {
+      display: none;
+    }
+
+    .df-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-1);
+      margin-bottom: var(--space-2);
+    }
+    .df-selects {
+      display: flex;
+      gap: var(--space-1);
+    }
+    .df-select-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+    .df-select {
+      appearance: none;
+      border: 0;
+      border-radius: var(--radius-md);
+      background: transparent;
+      color: var(--ink);
+      font: var(--text-body-strong);
+      font-variant-numeric: tabular-nums;
+      padding: 6px 26px 6px 8px;
+      cursor: pointer;
+    }
+    .df-select:hover {
+      background: var(--surface-sunken);
+    }
+    .df-select:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 2px var(--focus);
+    }
+    .df-select-wrap pt-icon {
+      position: absolute;
+      right: 6px;
+      pointer-events: none;
+      color: var(--ink-muted);
+    }
+
+    .df-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .df-row {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 2px;
+    }
+    .df-row > [role='gridcell'] {
+      display: flex;
+    }
+    .df-dow {
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font: var(--text-caption-strong);
+      color: var(--ink-muted);
+    }
+    .df-day {
+      flex: 1;
+      height: 38px;
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--ink);
+      font: var(--text-body);
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+    }
+    .df-day:hover {
+      background: var(--surface-sunken);
+    }
+    .df-day:focus-visible {
+      outline: none;
+      box-shadow:
+        0 0 0 2px var(--surface-raised),
+        0 0 0 4px var(--focus);
+    }
+    .df-out {
+      color: var(--ink-muted);
+    }
+    .df-today {
+      box-shadow: inset 0 0 0 1px var(--ink-muted);
+      font-weight: 600;
+    }
+    .df-selected,
+    .df-selected:hover {
+      background: var(--primary);
+      color: var(--on-primary);
+      font-weight: 600;
+    }
+    .df-day[aria-disabled='true'] {
+      opacity: 0.4;
+      cursor: not-allowed;
+      background: transparent;
+    }
+
+    .df-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: var(--space-2);
+      padding-top: var(--space-2);
+      border-top: 1px solid var(--line);
+    }
+    .df-note {
+      font: var(--text-caption);
+      color: var(--ink-muted);
+    }
+
+    /* Mobile: a full-width bottom sheet with 44px days (FR-FEC-11). */
+    @media (max-width: 599px) {
+      .df-backdrop {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 40;
+        background: var(--scrim);
+      }
+      .df-pop {
+        position: fixed;
+        top: auto;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        width: auto;
+        padding: var(--space-2) var(--space-4) var(--space-6);
+        border: 0;
+        border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+        box-shadow: var(--shadow-lg);
+      }
+      .df-handle {
+        display: block;
+        width: 36px;
+        height: 4px;
+        margin: 0 auto var(--space-3);
+        border-radius: 2px;
+        background: var(--line);
+      }
+      .df-sheet-title {
+        display: block;
+        margin: 0 0 var(--space-2);
+        font: var(--text-subheading);
+      }
+      .df-day {
+        height: 44px;
+        font: var(--text-body-lg);
+        font-variant-numeric: tabular-nums;
+      }
+    }
+  `,
   host: {
     class: 'pt-date-field',
     '(document:pointerdown)': 'onPointerDown($event)',
