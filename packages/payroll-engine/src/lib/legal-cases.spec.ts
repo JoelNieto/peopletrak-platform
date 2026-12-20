@@ -11,6 +11,7 @@ import {
   decimoWindow,
   decimoWindowFor,
 } from './decimo';
+import { overtimeEarning } from './overtime';
 import { PANAMA_TABLES } from './panama-tables';
 import { calculateRegularPayslip, type RegularPayslipInput } from './payslip';
 import type { PayslipResult } from './result';
@@ -221,6 +222,29 @@ describe('prorrateo y alertas', () => {
       Number(line(withBonus, 'ISR')) - Number(line(base, 'ISR')),
     ).toBeCloseTo(30, 2);
     expect(line(withBonus, 'CSS')).toBe('109.69'); // 9.75% × 1,125.00
+  });
+
+  it('keeps the formula and table version of overtime on the payslip', () => {
+    const he = overtimeEarning(
+      {
+        monthlySalary: '1300.00',
+        weeklyHours: 48,
+        hours: '8',
+        kind: 'diurna',
+        date: '2026-12-15',
+      },
+      PANAMA_TABLES,
+    );
+    const r = quincena('x', '1300.00', { extraEarnings: [he] });
+    const l = r.lines.find((x) => x.code === 'HE_DIURNA');
+    expect(l).toMatchObject({
+      label: 'Horas extra diurnas',
+      amount: '62.50',
+      formula: he.formula,
+      tableVersion: 'Horas extra 2026',
+    });
+    expect(r.tableVersions['overtime']).toBe('Horas extra 2026');
+    expect(r.totals.gross).toBe('712.50');
   });
 });
 

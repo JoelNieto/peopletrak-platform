@@ -57,6 +57,13 @@
       "when": 1796830093179,
       "tag": "0007_payroll_cycle",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797792673944,
+      "tag": "0008_payroll_novelties",
+      "breakpoints": true
     }
   ]
 }

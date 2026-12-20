@@ -250,4 +250,49 @@ export interface PayrollRunDetail extends PayrollRunSummary {
   lines: PayrollRunLine[];
   /** Member id → name, for «calculada por …». */
   people: Record<string, string>;
+  /** Overtime, bonuses and manual deductions of the run (FR-NOV-01). */
+  novelties: PayrollNovelty[];
+  /** Employees in the period: the ones a novedad can be recorded for. */
+  staff: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    position: string;
+  }[];
+}
+
+export type NoveltyKind = 'horas_extra' | 'bonificacion' | 'descuento';
+export type OvertimeKind = 'diurna' | 'nocturna' | 'mixta_nocturna';
+
+export interface PayrollNovelty {
+  id: string;
+  employeeId: string;
+  firstName: string;
+  lastName: string;
+  kind: NoveltyKind;
+  overtimeKind: OvertimeKind | null;
+  /** Two decimals, e.g. `8.00`; only for horas_extra. */
+  hours: string | null;
+  /** Only for bonificacion and descuento. */
+  amount: string | null;
+  description: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+/** Body of POST/PUT …/novelties. */
+export interface NoveltyInput {
+  employeeId: string;
+  kind: NoveltyKind;
+  overtimeKind?: OvertimeKind;
+  hours?: string;
+  amount?: string;
+  description: string;
+}
+
+/** Response of a change to a novedad: whether the run went back to draft. */
+export interface NoveltyChangeResult {
+  id: string;
+  reopened: boolean;
+  runStatus: PayrollStatus;
 }

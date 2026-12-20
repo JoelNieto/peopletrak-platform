@@ -31,6 +31,7 @@ import { DateField } from '../ui/date-field';
 import { EmptyState } from '../ui/empty-state';
 import { FieldError } from '../ui/field-error';
 import { Icon } from '../ui/icon';
+import { Novedades } from './novedades';
 
 type Action = 'calculate' | 'submit' | 'return' | 'approve' | 'pay' | 'delete';
 
@@ -64,6 +65,7 @@ const timeFmt = new Intl.DateTimeFormat('es-PA', {
     EmptyState,
     DateField,
     FieldError,
+    Novedades,
   ],
   template: `
     <nav aria-label="Ruta" class="breadcrumb">
@@ -217,12 +219,20 @@ const timeFmt = new Intl.DateTimeFormat('es-PA', {
         </div>
       }
 
+      @if (r.novelties.length || noveltiesEditable()) {
+        <pt-novedades
+          [run]="r"
+          [canEdit]="canPrepare()"
+          (changed)="noveltyChanged($event)"
+        />
+      }
+
       @if (r.lines.length === 0) {
         <section class="pt-card">
           <pt-empty-state
             icon="payroll"
             title="Todavía no está calculada"
-            text="Al calcularla, Peopletrak toma a los colaboradores activos en el período con su salario vigente y aplica CSS, Seguro Educativo e ISR."
+            text="Al calcularla, Peopletrak toma a los colaboradores activos en el período con su salario vigente y sus novedades, y aplica CSS, Seguro Educativo e ISR."
           >
             @if (canPrepare()) {
               <button
@@ -456,6 +466,10 @@ const timeFmt = new Intl.DateTimeFormat('es-PA', {
             ¿Borrar el borrador de {{ title() }}?
           </h2>
           <p class="pt-dialog-body">
+            @if (run()?.novelties?.length; as n) {
+              Se borran también
+              {{ n === 1 ? 'su novedad' : 'sus ' + n + ' novedades' }}.
+            }
             Podrás crear de nuevo la planilla de este período cuando quieras.
           </p>
           <div class="pt-dialog-footer">
@@ -909,6 +923,11 @@ export class PlanillaPage {
   protected readonly canApprove = computed(() =>
     this.session.can('planilla.aprobar'),
   );
+  /** Novedades can still change: a draft or calculated run, and permission to prepare it. */
+  protected readonly noveltiesEditable = computed(() => {
+    const s = this.run()?.status;
+    return this.canPrepare() && (s === 'borrador' || s === 'calculada');
+  });
 
   private readonly url = computed(() => `/api/v1/payroll-runs/${this.id()}`);
   protected readonly detail = httpResource<Envelope<PayrollRunDetail>>(() =>
@@ -1048,6 +1067,12 @@ export class PlanillaPage {
     }
     this.dialogFor.set(kind);
     this.dialog()?.nativeElement.showModal();
+  }
+
+  protected noveltyChanged(message: string) {
+    this.actionError.set(null);
+    this.done.set(message);
+    this.detail.reload();
   }
 
   protected closeDialog() {

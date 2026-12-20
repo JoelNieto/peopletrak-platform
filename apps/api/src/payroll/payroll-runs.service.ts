@@ -15,6 +15,7 @@ import {
   loadLegalTables,
   memberships,
   payrollLines,
+  payrollNovelties,
   payrollRuns,
   type Tx,
   withTenant,
@@ -22,7 +23,10 @@ import {
 import {
   calculateRegularPayslip,
   type LegalTables,
+  type ExtraEarning,
   LegalTableError,
+  type OtherDeduction,
+  overtimeEarning,
   type PayAlert,
   type PayslipResult,
 } from '@peopletrak/payroll-engine';
@@ -112,12 +116,37 @@ export interface PayrollRunLine {
   result: PayslipResult;
 }
 
+type NoveltyRow = typeof payrollNovelties.$inferSelect;
+
+export interface PayrollNovelty {
+  id: string;
+  employeeId: string;
+  firstName: string;
+  lastName: string;
+  kind: NoveltyRow['kind'];
+  overtimeKind: NoveltyRow['overtimeKind'];
+  hours: string | null;
+  amount: string | null;
+  description: string;
+  createdBy: string;
+  createdAt: Date;
+}
+
 export interface PayrollRunDetail extends PayrollRunSummary {
   previousRun: { id: string; periodStart: string; periodEnd: string } | null;
   alertCount: number;
   lines: PayrollRunLine[];
   /** Names of the members who created, calculated, sent, returned or approved the run. */
   people: Record<string, string>;
+  /** Overtime, bonuses and manual deductions recorded for this run (FR-NOV-01). */
+  novelties: PayrollNovelty[];
+  /** Employees in the period: the ones a novedad can be recorded for. */
+  staff: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    position: string;
+  }[];
 }
 
 const STATUS_LABEL: Record<PayrollStatus, string> = {
@@ -184,26 +213,80 @@ function toSummary(row: {
   };
 }
 
-function runNotFound() {
+export function runNotFound() {
   return new NotFoundException({
     code: 'PAYROLL_RUN_NOT_FOUND',
     message: 'No encontramos esa planilla.',
   });
 }
 
-function invalidTransition(status: PayrollStatus, verb: string) {
+export function invalidTransition(status: PayrollStatus, verb: string) {
   return new ConflictException({
     code: 'INVALID_PAYROLL_TRANSITION',
     message: `La planilla está ${STATUS_LABEL[status]}; no se puede ${verb}.`,
   });
 }
 
-function fieldError(field: string, message: string) {
+export function fieldError(field: string, message: string) {
   return new BadRequestException({
     code: 'VALIDATION_FAILED',
     message: 'Revisa los datos marcados.',
     fields: { [field]: message },
   });
+}
+
+/**
+ * Employees in a run's period: hired by its end and not gone before its start.
+ * The ones the run pays, and the only ones a novedad can be recorded for.
+ */
+export function staffInPeriod(tx: Tx, run: RunRow) {
+  return tx
+    .select({
+      id: employees.id,
+      firstName: employees.firstName,
+      lastName: employees.lastName,
+      position: employees.position,
+      hireDate: employees.hireDate,
+      terminationDate: employees.terminationDate,
+      weeklyHours: employees.weeklyHours,
+    })
+    .from(employees)
+    .where(
+      and(
+        eq(employees.companyId, run.companyId),
+        lte(employees.hireDate, run.periodEnd),
+        or(
+          and(
+            eq(employees.status, 'activo'),
+            isNull(employees.terminationDate),
+          ),
+          gte(employees.terminationDate, run.periodStart),
+        ),
+      ),
+    )
+    .orderBy(asc(employees.lastName), asc(employees.firstName));
+}
+
+/** Calculated values a draft does not have: lines, table versions, who calculated. */
+const UNCALCULATED = {
+  status: 'borrador',
+  tableVersions: null,
+  calculatedBy: null,
+  calculatedAt: null,
+} as const;
+
+/**
+ * FR-CIC-05: a change to the novedades of a calculated run sends it back to
+ * draft, so it has to be calculated again before review.
+ */
+export async function reopenIfCalculated(tx: Tx, run: RunRow) {
+  if (run.status !== 'calculada') return false;
+  await tx.delete(payrollLines).where(eq(payrollLines.payrollRunId, run.id));
+  await tx
+    .update(payrollRuns)
+    .set({ ...UNCALCULATED, updatedAt: new Date() })
+    .where(eq(payrollRuns.id, run.id));
+  return true;
 }
 
 /**
@@ -409,12 +492,47 @@ export class PayrollRunsService {
             )
         : [];
 
+      const novelties = await tx
+        .select({
+          novelty: payrollNovelties,
+          firstName: employees.firstName,
+          lastName: employees.lastName,
+        })
+        .from(payrollNovelties)
+        .innerJoin(employees, eq(employees.id, payrollNovelties.employeeId))
+        .where(eq(payrollNovelties.payrollRunId, run.id))
+        .orderBy(
+          asc(employees.lastName),
+          asc(employees.firstName),
+          asc(payrollNovelties.createdAt),
+        );
+      const staff = await staffInPeriod(tx, run);
+
       return {
         ...summary,
         previousRun: previousRun ?? null,
         alertCount: lines.reduce((n, l) => n + l.alerts.length, 0),
         lines,
         people: Object.fromEntries(actors.map((a) => [a.id, a.name])),
+        novelties: novelties.map(({ novelty: n, firstName, lastName }) => ({
+          id: n.id,
+          employeeId: n.employeeId,
+          firstName,
+          lastName,
+          kind: n.kind,
+          overtimeKind: n.overtimeKind,
+          hours: n.hours,
+          amount: n.amount,
+          description: n.description,
+          createdBy: n.createdBy,
+          createdAt: n.createdAt,
+        })),
+        staff: staff.map(({ id, firstName, lastName, position }) => ({
+          id,
+          firstName,
+          lastName,
+          position,
+        })),
       };
     });
   }
@@ -440,26 +558,7 @@ export class PayrollRunsService {
         .from(companies)
         .where(eq(companies.id, run.companyId));
 
-      const staff = await tx
-        .select({
-          id: employees.id,
-          hireDate: employees.hireDate,
-          terminationDate: employees.terminationDate,
-        })
-        .from(employees)
-        .where(
-          and(
-            eq(employees.companyId, run.companyId),
-            lte(employees.hireDate, run.periodEnd),
-            or(
-              and(
-                eq(employees.status, 'activo'),
-                isNull(employees.terminationDate),
-              ),
-              gte(employees.terminationDate, run.periodStart),
-            ),
-          ),
-        );
+      const staff = await staffInPeriod(tx, run);
       if (staff.length === 0) {
         throw new ConflictException({
           code: 'NO_EMPLOYEES_IN_PERIOD',
@@ -490,21 +589,48 @@ export class PayrollRunsService {
         salaries.map((s) => [s.employeeId, s.monthlySalary]),
       );
 
+      const novelties = await tx
+        .select()
+        .from(payrollNovelties)
+        .where(eq(payrollNovelties.payrollRunId, run.id))
+        .orderBy(asc(payrollNovelties.createdAt));
+      const inPeriod = new Set(staff.map((e) => e.id));
+      if (novelties.some((n) => !inPeriod.has(n.employeeId))) {
+        throw new ConflictException({
+          code: 'NOVELTY_OUTSIDE_PERIOD',
+          message:
+            'Hay novedades de colaboradores que ya no están en este período. Quítalas antes de calcular.',
+        });
+      }
+
       const period = { start: run.periodStart, end: run.periodEnd };
       // Every employee has a salary from the hire date (FR-COL-04), so none is skipped.
       const results = staff.map((e) =>
-        calculate(tables, {
-          employeeId: e.id,
-          monthlySalary: salaryOf.get(e.id) as string,
-          frequency: run.frequency,
-          period: { ...period, payDate: run.payDate },
-          unpaidDays: daysOutsideEmployment(
-            run.frequency,
-            period,
-            e.hireDate,
-            e.terminationDate,
-          ),
-          employerRiskRate: company.riskRate,
+        calculate(() => {
+          const monthlySalary = salaryOf.get(e.id) as string;
+          const own = novelties.filter((n) => n.employeeId === e.id);
+          return calculateRegularPayslip(
+            {
+              employeeId: e.id,
+              monthlySalary,
+              frequency: run.frequency,
+              period: { ...period, payDate: run.payDate },
+              unpaidDays: daysOutsideEmployment(
+                run.frequency,
+                period,
+                e.hireDate,
+                e.terminationDate,
+              ),
+              ...noveltyLines(own, {
+                monthlySalary,
+                weeklyHours: e.weeklyHours,
+                date: run.periodEnd,
+                tables,
+              }),
+              employerRiskRate: company.riskRate,
+            },
+            tables,
+          );
         }),
       );
 
@@ -563,13 +689,10 @@ export class PayrollRunsService {
       ['en_revision'],
       'devolver a borrador',
       {
-        status: 'borrador',
+        ...UNCALCULATED,
         returnedBy: userId,
         returnedAt: new Date(),
         returnComment: input.comment,
-        tableVersions: null,
-        calculatedBy: null,
-        calculatedAt: null,
       },
       // A draft has no lines: it must be calculated again before review.
       (tx, run) =>
@@ -602,6 +725,9 @@ export class PayrollRunsService {
       const run = await this.findRun(tx, m, runId, true);
       if (run.status !== 'borrador')
         throw invalidTransition(run.status, 'borrar');
+      await tx
+        .delete(payrollNovelties)
+        .where(eq(payrollNovelties.payrollRunId, run.id));
       await tx
         .delete(payrollLines)
         .where(eq(payrollLines.payrollRunId, run.id));
@@ -661,12 +787,63 @@ export class PayrollRunsService {
   }
 }
 
-function calculate(
-  tables: LegalTables,
-  input: Parameters<typeof calculateRegularPayslip>[0],
-): PayslipResult {
+const NOVELTY_LABEL = { bonificacion: 'Bonificación', descuento: 'Descuento' };
+
+/**
+ * One employee's novedades as payslip lines: overtime priced with the
+ * overtime table valid on the period end, bonuses as taxable earnings
+ * (provisional, #25), and manual deductions.
+ */
+function noveltyLines(
+  novelties: NoveltyRow[],
+  ctx: {
+    monthlySalary: string;
+    weeklyHours: number;
+    date: string;
+    tables: LegalTables;
+  },
+): { extraEarnings: ExtraEarning[]; otherDeductions: OtherDeduction[] } {
+  const extraEarnings: ExtraEarning[] = [];
+  const otherDeductions: OtherDeduction[] = [];
+  for (const n of novelties) {
+    if (n.kind === 'horas_extra') {
+      const he = overtimeEarning(
+        {
+          monthlySalary: ctx.monthlySalary,
+          weeklyHours: ctx.weeklyHours,
+          // «6 h», not «6.00 h», in the formula.
+          hours: String(Number(n.hours)),
+          kind: n.overtimeKind as NonNullable<NoveltyRow['overtimeKind']>,
+          date: ctx.date,
+        },
+        ctx.tables,
+      );
+      extraEarnings.push({
+        ...he,
+        formula: `${he.formula} · ${n.description}`,
+      });
+    } else if (n.kind === 'bonificacion') {
+      extraEarnings.push({
+        code: 'BONIFICACION',
+        label: `${NOVELTY_LABEL.bonificacion}: ${n.description}`,
+        amount: n.amount as string,
+        formula: 'Monto registrado en las novedades',
+      });
+    } else {
+      otherDeductions.push({
+        code: 'DESCUENTO',
+        label: `${NOVELTY_LABEL.descuento}: ${n.description}`,
+        amount: n.amount as string,
+        detail: 'Monto registrado en las novedades',
+      });
+    }
+  }
+  return { extraEarnings, otherDeductions };
+}
+
+function calculate(run: () => PayslipResult): PayslipResult {
   try {
-    return calculateRegularPayslip(input, tables);
+    return run();
   } catch (err) {
     if (err instanceof LegalTableError) {
       throw new UnprocessableEntityException({

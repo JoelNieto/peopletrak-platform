@@ -8,6 +8,7 @@ import {
 import {
   type Amount,
   type IsoDate,
+  type LegalTableCode,
   type LegalTables,
   type Percent,
   selectVersion,
@@ -24,6 +25,10 @@ export interface ExtraEarning {
   subjectToCss?: boolean;
   subjectToSe?: boolean;
   subjectToIsr?: boolean;
+  /** How it was calculated, for the payslip; defaults to the label. */
+  formula?: string;
+  /** Legal table that priced it (e.g. overtime surcharges), kept with the result. */
+  table?: { code: LegalTableCode; version: string };
 }
 
 export interface OtherDeduction {
@@ -93,6 +98,7 @@ export function calculateRegularPayslip(
   let cssBase = salary;
   let seBase = salary;
   let isrExtra = Dec.ZERO;
+  const extraTables: Record<string, string> = {};
   for (const e of input.extraEarnings ?? []) {
     const amount = Dec.of(e.amount).round2();
     lines.push({
@@ -100,8 +106,10 @@ export function calculateRegularPayslip(
       label: e.label,
       kind: 'earning',
       amount: amount.toFixed2(),
-      formula: e.label,
+      formula: e.formula ?? e.label,
+      ...(e.table && { tableVersion: e.table.version }),
     });
+    if (e.table) extraTables[e.table.code] = e.table.version;
     if (e.subjectToCss ?? true) cssBase = cssBase.add(amount);
     if (e.subjectToSe ?? true) seBase = seBase.add(amount);
     if (e.subjectToIsr ?? true) isrExtra = isrExtra.add(amount);
@@ -230,6 +238,7 @@ export function calculateRegularPayslip(
       css: css.version,
       seguroEducativo: se.version,
       isr: isr.version,
+      ...extraTables,
     },
     alerts,
   };
