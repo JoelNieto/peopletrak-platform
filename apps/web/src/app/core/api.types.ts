@@ -300,7 +300,8 @@ export interface PayrollRunDetail extends PayrollRunSummary {
   }[];
 }
 
-export type NoveltyKind = 'horas_extra' | 'bonificacion' | 'descuento';
+export type NoveltyKind =
+  'horas_extra' | 'bonificacion' | 'bonificacion_exenta' | 'descuento';
 export type OvertimeKind = 'diurna' | 'nocturna' | 'mixta_nocturna';
 
 export interface PayrollNovelty {
@@ -314,7 +315,7 @@ export interface PayrollNovelty {
   overtimeKind: OvertimeKind | null;
   /** Two decimals, e.g. `8.00`; only for horas_extra. */
   hours: string | null;
-  /** Only for bonificacion and descuento. */
+  /** Only for bonuses and descuento. */
   amount: string | null;
   description: string;
   createdBy: string;

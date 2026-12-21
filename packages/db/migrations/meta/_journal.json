@@ -78,6 +78,13 @@
       "when": 1797813035439,
       "tag": "0010_cutoff_and_overtime_days",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797814292088,
+      "tag": "0011_exempt_bonus",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,1 @@
+ALTER TYPE "public"."novelty_kind" ADD VALUE 'bonificacion_exenta';

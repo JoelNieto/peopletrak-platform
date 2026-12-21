@@ -29,6 +29,7 @@ import { Icon } from '../ui/icon';
 const KIND_LABEL: Record<NoveltyKind, string> = {
   horas_extra: 'Horas extra',
   bonificacion: 'Bonificación',
+  bonificacion_exenta: 'Bonificación exenta',
   descuento: 'Descuento',
 };
 const OVERTIME_LABEL: Record<OvertimeKind, string> = {
@@ -342,12 +343,22 @@ const hoursFmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
                   aria-label="Monto en balboas"
                   [attr.aria-invalid]="!!err('amount')"
                   [attr.aria-describedby]="
-                    err('amount') ? 'nov-amount-error' : null
+                    err('amount')
+                      ? 'nov-amount-error'
+                      : form.controls.kind.value === 'bonificacion_exenta'
+                        ? 'nov-exempt-hint'
+                        : null
                   "
                 />
               </span>
               @if (err('amount'); as m) {
                 <pt-field-error id="nov-amount-error" [message]="m" />
+              } @else if (form.controls.kind.value === 'bonificacion_exenta') {
+                <span class="pt-hint warn" id="nov-exempt-hint"
+                  ><pt-icon name="warning" />No paga CSS ni Seguro Educativo, sí
+                  ISR. Úsala solo para bonificaciones que tu asesor confirmó que
+                  no son salario para la CSS.</span
+                >
               }
             </div>
           }
@@ -511,6 +522,7 @@ export class Novedades {
   protected readonly kinds: NoveltyKind[] = [
     'horas_extra',
     'bonificacion',
+    'bonificacion_exenta',
     'descuento',
   ];
   protected readonly kindNames = KIND_LABEL;
@@ -557,9 +569,11 @@ export class Novedades {
     const what =
       n.kind === 'horas_extra'
         ? 'las horas extra'
-        : n.kind === 'bonificacion'
-          ? 'la bonificación'
-          : 'el descuento';
+        : n.kind === 'descuento'
+          ? 'el descuento'
+          : n.kind === 'bonificacion_exenta'
+            ? 'la bonificación exenta'
+            : 'la bonificación';
     return `${what} de ${n.firstName} ${n.lastName}`;
   }
 

@@ -959,12 +959,17 @@ export class PayrollRunsService {
   }
 }
 
-const NOVELTY_LABEL = { bonificacion: 'Bonificación', descuento: 'Descuento' };
+const NOVELTY_LABEL = {
+  bonificacion: 'Bonificación',
+  bonificacion_exenta: 'Bonificación exenta',
+  descuento: 'Descuento',
+};
 
 /**
  * One employee's novedades as payslip lines: overtime priced on the day it
  * was worked (#26), with the salary and the overtime table in force that day;
- * bonuses as taxable earnings (provisional, #25), and manual deductions.
+ * bonuses as taxable earnings, exempt bonuses outside the CSS and SE bases
+ * (#25), and manual deductions.
  */
 function noveltyLines(
   novelties: NoveltyRow[],
@@ -1000,6 +1005,17 @@ function noveltyLines(
         label: `${NOVELTY_LABEL.bonificacion}: ${n.description}`,
         amount: n.amount as string,
         formula: 'Monto registrado en las novedades',
+      });
+    } else if (n.kind === 'bonificacion_exenta') {
+      // Not salary for the CSS (#25): outside the CSS and SE bases, still ISR.
+      extraEarnings.push({
+        code: 'BONIFICACION_EXENTA',
+        label: `${NOVELTY_LABEL.bonificacion_exenta}: ${n.description}`,
+        amount: n.amount as string,
+        subjectToCss: false,
+        subjectToSe: false,
+        formula:
+          'Monto registrado en las novedades · sin CSS ni Seguro Educativo; paga ISR',
       });
     } else {
       otherDeductions.push({
