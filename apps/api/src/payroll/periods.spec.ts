@@ -1,6 +1,6 @@
 import {
   daysBetween,
-  daysOutsideEmployment,
+  salarySpans,
   lastDayOfMonth,
   periodStartingOn,
 } from './periods';
@@ -47,15 +47,36 @@ describe('pay periods (RN-CIC-03)', () => {
     expect(daysBetween('2026-12-31', '2026-12-31')).toBe(0);
   });
 
-  it('counts days before hire and after exit, capped at the paid days', () => {
-    const q2 = { start: '2026-12-16', end: '2026-12-31' };
-    expect(daysOutsideEmployment('quincenal', q2, '2020-01-01', null)).toBe(0);
-    expect(daysOutsideEmployment('quincenal', q2, '2026-12-20', null)).toBe(4);
-    expect(
-      daysOutsideEmployment('quincenal', q2, '2020-01-01', '2026-12-25'),
-    ).toBe(6);
-    expect(daysOutsideEmployment('quincenal', q2, '2026-12-31', null)).toBe(15);
-    const nov = { start: '2026-11-01', end: '2026-11-30' };
-    expect(daysOutsideEmployment('mensual', nov, '2026-11-11', null)).toBe(10);
+  it('splits the days worked by the salary in force on each (#21, #22)', () => {
+    const q1 = { start: '2026-12-01', end: '2026-12-15' };
+    const raise = [
+      { validFrom: '2021-03-12', monthlySalary: '1000.00' },
+      { validFrom: '2026-12-10', monthlySalary: '1300.00' },
+    ];
+    expect(salarySpans(q1, '2021-03-12', null, raise)).toEqual([
+      { monthlySalary: '1000.00', from: '2026-12-01', to: '2026-12-09' },
+      { monthlySalary: '1300.00', from: '2026-12-10', to: '2026-12-15' },
+    ]);
+    // Hired in the period, leaving in it: the exit day is worked.
+    const one = [{ validFrom: '2026-12-03', monthlySalary: '900.00' }];
+    expect(salarySpans(q1, '2026-12-03', '2026-12-12', one)).toEqual([
+      { monthlySalary: '900.00', from: '2026-12-03', to: '2026-12-12' },
+    ]);
+    // A change of position with the same salary does not split the period.
+    const same = [
+      { validFrom: '2020-01-01', monthlySalary: '900.00' },
+      { validFrom: '2026-12-05', monthlySalary: '900' },
+    ];
+    expect(salarySpans(q1, '2020-01-01', null, same)).toEqual([
+      { monthlySalary: '900.00', from: '2026-12-01', to: '2026-12-15' },
+    ]);
+    // A change after the period does not count.
+    const later = [
+      { validFrom: '2020-01-01', monthlySalary: '900.00' },
+      { validFrom: '2026-12-16', monthlySalary: '950.00' },
+    ];
+    expect(salarySpans(q1, '2020-01-01', null, later)).toEqual([
+      { monthlySalary: '900.00', from: '2026-12-01', to: '2026-12-15' },
+    ]);
   });
 });

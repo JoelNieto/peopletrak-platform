@@ -252,9 +252,10 @@ describe('NuevoColaboradorPage, editing (FR-COL-17)', () => {
     terminationDate: null,
     monthlySalary: '1850.00',
     salarySince: '2021-03-12',
+    hireDateLocked: false,
   };
 
-  it('fills the form with the full data and hides hire date, position and salary', async () => {
+  it('fills the form with the full data, the hire date included, and hides position and salary (FR-COL-18)', async () => {
     const { el, settle } = await edit();
     expect(el.textContent).toContain('Cargando colaborador…');
     ctrl.expectOne(BASE).flush({ data: detail });
@@ -269,8 +270,12 @@ describe('NuevoColaboradorPage, editing (FR-COL-17)', () => {
     );
     expect(query<HTMLSelectElement>(el, '#sex').value).toBe('F');
     expect(query<HTMLInputElement>(el, '#birthDate').value).toBe('14/06/1992');
-    for (const id of ['hireDate', 'position', 'monthlySalary'])
+    for (const id of ['position', 'monthlySalary'])
       expect(el.querySelector(`#${id}`), id).toBeNull();
+    expect(query<HTMLInputElement>(el, '#hireDate').value).toBe('12/03/2021');
+    expect(query(el, '#hireDate-hint').textContent?.trim()).toBe(
+      'Corrígela solo si se capturó mal: las planillas calculadas se recalculan.',
+    );
 
     query<HTMLInputElement>(el, '#department').value = 'Finanzas';
     query(el, '#department').dispatchEvent(new Event('input'));
@@ -287,18 +292,36 @@ describe('NuevoColaboradorPage, editing (FR-COL-17)', () => {
       birthDate: '1992-06-14',
       sex: 'F',
       nationality: 'Panameña',
+      hireDate: '2021-03-12',
       department: 'Finanzas',
       weeklyHours: 48,
       bankCode: 'BANCO_GENERAL',
       bankAccountType: 'ahorros',
       bankAccount: '040199482100',
     });
-    req.flush({ data: detail });
+    req.flush({ data: { ...detail, reopenedRunIds: ['r1'] } });
     await Promise.resolve();
     await Promise.resolve();
     expect(navigate).toHaveBeenCalledWith(['/colaboradores', 'e1'], {
-      queryParams: { editado: 1 },
+      queryParams: { editado: 1, reabiertas: 1 },
     });
+  });
+
+  it('keeps the hire date fixed once the employee is in an approved run (FR-COL-18)', async () => {
+    const { el, settle } = await edit();
+    ctrl.expectOne(BASE).flush({ data: { ...detail, hireDateLocked: true } });
+    ctrl.expectOne(`${BASE}/sensitive`).flush({
+      data: { idDocument: '8-812-1450', bankAccount: '040199482100' },
+    });
+    await settle();
+    const input = query<HTMLInputElement>(el, '#hireDate');
+    expect(input.disabled).toBe(true);
+    expect(input.getAttribute('aria-describedby')).toBe(
+      'hireDate-format hireDate-hint',
+    );
+    expect(query(el, '#hireDate-hint').textContent?.trim()).toBe(
+      'No se puede cambiar: ya está en una planilla aprobada.',
+    );
   });
 
   it('says why the employee could not be loaded', async () => {

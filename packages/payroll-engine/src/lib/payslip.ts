@@ -39,15 +39,29 @@ export interface OtherDeduction {
   detail?: string;
 }
 
+/** A stretch of the period paid at one monthly salary, both days included. */
+export interface SalarySpan {
+  monthlySalary: Amount;
+  from: IsoDate;
+  to: IsoDate;
+}
+
 export interface RegularPayslipInput {
   employeeId: string;
+  /** Salary in force at the period end: projects the ISR and prices leave and overtime. */
   monthlySalary: Amount;
+  /**
+   * The days of the period the employee worked, with the salary in force on
+   * each (#21, #22). Each span pays its share of the period: period salary ×
+   * days ÷ days in the period. Omitted: the whole period at `monthlySalary`.
+   */
+  salarySpans?: SalarySpan[];
   frequency: PayFrequency;
   period: { start: IsoDate; end: IsoDate; payDate: IsoDate };
   /**
    * Days of the period not paid by the employer: unpaid leave, unjustified
-   * absence, sick days paid by the CSS, days before hire or after exit.
-   * Each is worth monthly salary ÷ 30.
+   * absence, sick days paid by the CSS. Each is worth monthly salary ÷ 30.
+   * Days before hire or after exit are left out of `salarySpans` instead.
    */
   unpaidDays?: number;
   extraEarnings?: ExtraEarning[];
@@ -59,6 +73,11 @@ export interface RegularPayslipInput {
 }
 
 const DAYS_PER_MONTH = 30;
+
+/** Days from `from` to `to`, both included. */
+function daysInclusive(from: IsoDate, to: IsoDate): number {
+  return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
+}
 
 /** Calculates one employee's regular (quincenal or mensual) payslip. */
 export function calculateRegularPayslip(
@@ -75,16 +94,42 @@ export function calculateRegularPayslip(
   const lines: PayLine[] = [];
 
   // ── Earnings ────────────────────────────────────────────────────────────
-  const fullPeriodSalary = monthly.div(periodsPerMonth);
+  const periodDays = daysInclusive(input.period.start, input.period.end);
+  const spans = input.salarySpans ?? [
+    {
+      monthlySalary: input.monthlySalary,
+      from: input.period.start,
+      to: input.period.end,
+    },
+  ];
+  const parts = spans.map((s) => {
+    if (s.from > s.to || s.from < input.period.start || s.to > input.period.end)
+      throw new RangeError(
+        `Salary span ${s.from}…${s.to} is outside the period ${input.period.start}…${input.period.end}`,
+      );
+    const days = daysInclusive(s.from, s.to);
+    const m = Dec.of(s.monthlySalary);
+    const whole = m.div(periodsPerMonth);
+    return {
+      amount: days === periodDays ? whole : whole.mul(days).div(periodDays),
+      formula:
+        (periodsPerMonth === 2
+          ? `${fmtAmount(m)} ÷ 2`
+          : `${fmtAmount(m)} mensual`) +
+        (days === periodDays ? '' : ` × ${days}/${periodDays} días`),
+    };
+  });
   const unpaidDays = input.unpaidDays ?? 0;
   const unpaidAmount = monthly.div(DAYS_PER_MONTH).mul(unpaidDays);
-  const salary = Dec.max(fullPeriodSalary.sub(unpaidAmount), 0).round2();
+  const salary = Dec.max(
+    Dec.sum(parts.map((p) => p.amount)).sub(unpaidAmount),
+    0,
+  ).round2();
   const salaryFormula =
-    unpaidDays > 0
-      ? `${fmtAmount(monthly)} ÷ ${periodsPerMonth} − ${fmtAmount(monthly)} ÷ ${DAYS_PER_MONTH} × ${unpaidDays} días no remunerados`
-      : periodsPerMonth === 2
-        ? `${fmtAmount(monthly)} ÷ 2`
-        : `${fmtAmount(monthly)} mensual`;
+    (parts.length ? parts.map((p) => p.formula).join(' + ') : '0.00') +
+    (unpaidDays > 0
+      ? ` − ${fmtAmount(monthly)} ÷ ${DAYS_PER_MONTH} × ${unpaidDays} días no remunerados`
+      : '');
   lines.push({
     code: 'SALARIO',
     label:

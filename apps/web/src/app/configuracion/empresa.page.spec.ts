@@ -30,6 +30,7 @@ function company(over: Partial<CompanyDetail> = {}): CompanyDetail {
     bankAccount: '•••4567',
     activeEmployeeCount: 1,
     payrollRunCount: 0,
+    approvedRunCount: 0,
     createdAt: '2026-12-01T10:00:00Z',
     updatedAt: '2026-12-01T10:00:00Z',
     ...over,
@@ -117,6 +118,18 @@ describe('EmpresaPage', () => {
       'No se puede cambiar: la empresa ya tiene planillas.',
     );
     expect(value('economicActivity')).toBe('Pesca');
+  });
+
+  it('fixes the RUC and DV once a run is approved (FR-EMP-10)', async () => {
+    const { el } = await open(
+      company({ payrollRunCount: 1, approvedRunCount: 1 }),
+    );
+    expect(query<HTMLInputElement>(el, '#ruc').disabled).toBe(true);
+    expect(query<HTMLInputElement>(el, '#dv').disabled).toBe(true);
+    expect(query(el, '#dv').getAttribute('aria-describedby')).toBe('ruc-hint');
+    expect(text(query(el, '#ruc-hint'))).toBe(
+      'No se puede cambiar: la empresa ya tiene planillas aprobadas.',
+    );
   });
 
   it('saves every field and reloads the company and the selector (FR-EMP-07)', async () => {

@@ -3,6 +3,8 @@
  * 16th to the last day of the month, so they never cross months; monthly
  * periods run from the 1st to the last day.
  */
+import { addDays } from '../common/dates';
+
 export type PayFrequency = 'quincenal' | 'mensual';
 
 export interface Period {
@@ -46,22 +48,41 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 }
 
+export interface SalaryEntry {
+  validFrom: string;
+  monthlySalary: string;
+}
+
 /**
- * Days of the period the employee was not yet hired or had already left
- * (FRD-03: each is worth monthly salary ÷ 30, so a full period is never
- * more than half a month in a quincena). Calendar days, capped at the
- * period's paid days: 15 in a quincena, 30 in a month.
+ * The days of the period the employee worked, split by the salary in force
+ * on each (#21, #22): from the later of period start and hire date to the
+ * earlier of period end and exit date (the exit day is worked), cut where a
+ * salary change starts. `history` is the employee's salary history, oldest
+ * first; neighbouring spans with the same salary are joined.
  */
-export function daysOutsideEmployment(
-  frequency: PayFrequency,
+export function salarySpans(
   period: Period,
   hireDate: string,
   terminationDate: string | null,
-): number {
-  const cap = frequency === 'quincenal' ? 15 : 30;
-  let days = 0;
-  if (hireDate > period.start) days += daysBetween(period.start, hireDate);
-  if (terminationDate && terminationDate < period.end)
-    days += daysBetween(terminationDate, period.end);
-  return Math.min(days, cap);
+  history: SalaryEntry[],
+): { monthlySalary: string; from: string; to: string }[] {
+  const from = hireDate > period.start ? hireDate : period.start;
+  const to =
+    terminationDate && terminationDate < period.end
+      ? terminationDate
+      : period.end;
+  const spans: { monthlySalary: string; from: string; to: string }[] = [];
+  history.forEach((entry, i) => {
+    const next = history[i + 1];
+    const entryTo = next ? addDays(next.validFrom, -1) : to;
+    const start = entry.validFrom > from ? entry.validFrom : from;
+    const end = entryTo < to ? entryTo : to;
+    if (start > end) return;
+    const last = spans[spans.length - 1];
+    if (last && Number(last.monthlySalary) === Number(entry.monthlySalary))
+      last.to = end;
+    else
+      spans.push({ monthlySalary: entry.monthlySalary, from: start, to: end });
+  });
+  return spans;
 }

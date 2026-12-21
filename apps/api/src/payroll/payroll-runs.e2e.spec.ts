@@ -218,8 +218,8 @@ describe.skipIf(!base)('payroll runs (e2e)', () => {
       netDifference: null,
     });
 
-    // Hired on the 20th: 4 days (16–19) unpaid, each 950 ÷ 30.
-    expect(carlos.gross).toBe('348.33');
+    // Hired on the 20th: 12 of the quincena's 16 days, 950 ÷ 2 × 12/16 (#22).
+    expect(carlos.gross).toBe('356.25');
     expect(carlos.alerts.map((a: { code: string }) => a.code)).toEqual([
       'NO_BANK_ACCOUNT',
     ]);
@@ -392,7 +392,7 @@ describe.skipIf(!base)('payroll runs (e2e)', () => {
     );
     expect(byName['María'].gross).toBe('1000.00');
     expect(byName['Carlos'].gross).toBe('475.00');
-    // Jorge: hired on the 5th, 4 days unpaid.
+    // Jorge: hired on the 5th, 11 of 15 days.
     expect(byName['Jorge'].gross).toBe('348.33');
     expect(byName['Jorge'].previousNet).toBeNull();
 

@@ -199,6 +199,49 @@ describe.skipIf(!base)('company and organization settings (e2e)', () => {
     });
   });
 
+  it('fixes the RUC and DV once the company has an approved run (FR-EMP-10)', async () => {
+    const puertoBody = {
+      ...BRISAS,
+      legalName: 'Ferretería El Puerto, S.A.',
+      ruc: '155600001-2-2018',
+      dv: '12',
+      payFrequency: 'mensual',
+    };
+    // A draft run does not fix the RUC: a typo is still corrected.
+    await patch(`/companies/${puerto}`, admin, {
+      ...puertoBody,
+      ruc: '155600001-2-2019',
+    }).expect(200);
+    await patch(`/companies/${puerto}`, admin, puertoBody).expect(200);
+
+    const db = createDb(e2e.adminUrl);
+    try {
+      // The run guard allows only the regular path to approval.
+      for (const status of ['calculada', 'en_revision', 'aprobada'])
+        await db.db.execute(
+          sql`update payroll_runs set status = ${status} where company_id = ${puerto}`,
+        );
+    } finally {
+      await db.pool.end();
+    }
+    const detail = await get(`/companies/${puerto}`, admin).expect(200);
+    expect(detail.body.data.approvedRunCount).toBe(1);
+
+    const res = await patch(`/companies/${puerto}`, admin, {
+      ...puertoBody,
+      ruc: '155600001-2-2019',
+    }).expect(409);
+    expect(res.body.code).toBe('RUC_LOCKED');
+    expect(res.body.fields).toEqual({
+      ruc: 'No se puede cambiar: la empresa ya tiene planillas aprobadas.',
+    });
+    // Everything else stays editable.
+    await patch(`/companies/${puerto}`, admin, {
+      ...puertoBody,
+      phone: '+507 300-0000',
+    }).expect(200);
+  });
+
   it('renames the organization, administrators only (FR-ORG-01/02)', async () => {
     await get('/organization', rrhh).expect(403);
     const org = await get('/organization', admin).expect(200);
@@ -240,7 +283,7 @@ describe.skipIf(!base)('company and organization settings (e2e)', () => {
         await new Promise((r) => setTimeout(r, 100));
       }
       const actions = rows.map((r) => r.action);
-      expect(actions.filter((a) => a === 'company.update').length).toBe(4);
+      expect(actions.filter((a) => a === 'company.update').length).toBe(7);
       expect(actions).toContain('organization.update');
       expect(JSON.stringify(rows)).not.toMatch(/123456|01019988/);
       const rename = rows.find((r) => r.action === 'organization.update');

@@ -71,8 +71,8 @@ El alcance por empresa de la membresía aplica a todas las acciones (FR-AUTH-12)
 - **RN-CIC-03** Las quincenas no cruzan meses: del 1 al 15 y del 16 al último día ([#7](../open-questions.md)).
 - **RN-CIC-04** Quien calcula puede ser distinto de quien aprueba; si es la misma persona (empresas de un solo administrador), se permite y queda registrado.
 - **RN-CIC-05** Los totales de la planilla se suman a partir de las líneas ya redondeadas (RN-PLA-01), para que comprobante, reporte y ACH coincidan.
-- **RN-CIC-06** Entran al cálculo los colaboradores de la empresa con ingreso hasta el fin del período y sin salida antes de su inicio. Cada uno con el salario vigente al fin del período ([#21](../open-questions.md)).
-- **RN-CIC-07** Los días del período antes del ingreso o después de la salida no se pagan: días calendario, cada uno a salario ÷ 30, con un máximo de 15 en una quincena y 30 en un mes ([#22](../open-questions.md)).
+- **RN-CIC-06** Entran al cálculo los colaboradores de la empresa con ingreso hasta el fin del período y sin salida antes de su inicio. Cada uno cobra los días trabajados con el salario vigente en cada día: un cambio de salario a mitad de período se prorratea por días ([#21](../open-questions.md)).
+- **RN-CIC-07** Quien entra o sale a mitad de período cobra los días trabajados sobre los días reales del período (15/16 en una quincena del 16 al 31, 1/13 si entra el 28 de febrero); el día de salida se paga ([#22](../open-questions.md)). Verificado en `apps/api/src/payroll/periods.spec.ts` «splits the days worked by the salary in force on each (#21, #22)» y `payroll-runs.e2e.spec.ts`.
 - **RN-CIC-08** Una planilla en borrador no tiene líneas: devolverla a borrador borra el cálculo, y hay que calcular de nuevo antes de enviarla.
 - **RN-CIC-09** Un cambio de salario devuelve a borrador las planillas calculadas o en revisión afectadas (RN-COL-06 en FRD-02).
 - **RN-NOV-01** Una novedad pertenece a una planilla y a un colaborador de su período. Las horas extra llevan tipo y horas (hasta 2 decimales); las bonificaciones y los descuentos, un monto mayor que cero (hasta B/. 99,999.99). La base de datos impone esa forma.

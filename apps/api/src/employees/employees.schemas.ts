@@ -1,5 +1,6 @@
 import { isBankCode } from '@peopletrak/catalogs';
 import { z } from 'zod';
+import { employeeDateRanges, rangeProblem } from '../common/dates';
 
 /** `AAAA-MM-DD` that is a real calendar day: `2026-02-31` is rejected (FR-FEC-15). */
 export function isRealIsoDate(value: string): boolean {
@@ -75,20 +76,36 @@ const bankMessage = {
   message: 'Indica el banco y el tipo de cuenta.',
 };
 
-export const createEmployeeSchema = employeeFields.refine(
-  bankComplete,
-  bankMessage,
-);
+/** Birth and hire dates inside the accepted ranges (#20), checked on the day of the request. */
+function datesInRange(
+  e: { birthDate?: string; hireDate?: string },
+  ctx: z.RefinementCtx,
+) {
+  const ranges = employeeDateRanges();
+  for (const key of ['birthDate', 'hireDate'] as const) {
+    const value = e[key];
+    if (!value || !isRealIsoDate(value)) continue;
+    const message = rangeProblem(value, ranges[key]);
+    if (message) ctx.addIssue({ code: 'custom', path: [key], message });
+  }
+}
+
+export const createEmployeeSchema = employeeFields
+  .refine(bankComplete, bankMessage)
+  .superRefine(datesInRange);
 export type CreateEmployeeInput = z.infer<typeof createEmployeeSchema>;
 
 /**
  * Editing replaces the employee's data, except what has its own dated flow:
- * salary and position change through the salary history, the hire date is
- * fixed (open question #23), and the status changes only by a settlement.
+ * salary and position change through the salary history and the status
+ * changes only by a settlement. The hire date may be corrected until the
+ * employee is in an approved run (#23); left out, it is kept.
  */
 export const updateEmployeeSchema = employeeFields
-  .omit({ hireDate: true, monthlySalary: true, position: true })
-  .refine(bankComplete, bankMessage);
+  .omit({ monthlySalary: true, position: true })
+  .extend({ hireDate: isoDate.optional() })
+  .refine(bankComplete, bankMessage)
+  .superRefine(datesInRange);
 export type UpdateEmployeeInput = z.infer<typeof updateEmployeeSchema>;
 
 export const salaryChangeSchema = z.object({

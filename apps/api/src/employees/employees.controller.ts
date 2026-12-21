@@ -112,7 +112,7 @@ export class EmployeesController {
     @Param('employeeId', uuid) employeeId: string,
     @Body(new ZodPipe(updateEmployeeSchema)) body: UpdateEmployeeInput,
   ) {
-    const { before, after } = await this.employees.update(
+    const { before, after, reopenedRunIds } = await this.employees.update(
       tenantOf(ctx),
       id,
       employeeId,
@@ -124,9 +124,9 @@ export class EmployeesController {
       entityType: 'employee',
       entityId: employeeId,
       before: { ...before },
-      after: { ...after },
+      after: { ...after, reopenedRunIds },
     });
-    return after;
+    return { ...after, reopenedRunIds };
   }
 
   @Get(':employeeId/salary-history')

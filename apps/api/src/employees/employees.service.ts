@@ -9,6 +9,8 @@ import {
   type Database,
   employees,
   employeeSalaryHistory,
+  payrollLines,
+  payrollRuns,
   type Tx,
   withTenant,
 } from '@peopletrak/db';
@@ -29,11 +31,13 @@ import {
 } from 'drizzle-orm';
 import { can } from '../auth/permissions';
 import { DB } from '../db/db.module';
+import { shortDate, todayInPanama } from '../common/dates';
 import type { MembershipContext } from '../auth/request-context';
 import type { Paginated } from '../common/envelope.interceptor';
 import { FIELD_CRYPTO, FieldCrypto, mask } from '../common/field-crypto';
 import { isUniqueViolation } from '../common/pg-errors';
 import { assertCompanyAccess } from '../companies/companies.service';
+import { reopenRunsEndingFrom } from './salary.service';
 import type {
   CreateEmployeeInput,
   ListEmployeesQuery,
@@ -88,6 +92,8 @@ export interface EmployeeDetail {
   /** Salary in force today and since when; null when the role may not see salaries. */
   monthlySalary: string | null;
   salarySince: string | null;
+  /** In an approved or paid run: the hire date can no longer be corrected (#23). */
+  hireDateLocked: boolean;
 }
 
 /** The unmasked document and account, for people with `datos_sensibles.ver`. */
@@ -101,12 +107,7 @@ export interface EmployeeListMeta {
   departments: string[];
 }
 
-/** Today in Panamá, `YYYY-MM-DD`. */
-export function todayInPanama(now = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Panama',
-  }).format(now);
-}
+export { todayInPanama };
 
 @Injectable()
 export class EmployeesService {
@@ -427,7 +428,11 @@ export class EmployeesService {
     companyId: string,
     employeeId: string,
     input: UpdateEmployeeInput,
-  ): Promise<{ before: EmployeeDetail; after: EmployeeDetail }> {
+  ): Promise<{
+    before: EmployeeDetail;
+    after: EmployeeDetail;
+    reopenedRunIds: string[];
+  }> {
     const prepared = this.prepare(input);
     if (!prepared.ok) {
       throw new BadRequestException({
@@ -442,6 +447,10 @@ export class EmployeesService {
         await assertCompanyAccess(tx, m, companyId);
         const before = await this.detail(tx, m, companyId, employeeId);
         if (before.status !== 'activo') throw employeeInactive();
+        const reopenedRunIds =
+          input.hireDate && input.hireDate !== before.hireDate
+            ? await this.moveHireDate(tx, companyId, before, input.hireDate)
+            : [];
         await tx
           .update(employees)
           .set({
@@ -472,12 +481,67 @@ export class EmployeesService {
             ),
           );
         const after = await this.detail(tx, m, companyId, employeeId);
-        return { before, after };
+        return { before, after, reopenedRunIds };
       });
     } catch (err) {
       if (isUniqueViolation(err)) throw employeeExists();
       throw err;
     }
+  }
+
+  /**
+   * Corrects the hire date (#23): only before the employee is in an approved
+   * or paid run, and before any later salary change. The first salary entry,
+   * which starts on the hire date (FR-COL-04), moves with it, and runs that
+   * cover either date go back to draft. Returns their ids.
+   */
+  private async moveHireDate(
+    tx: Tx,
+    companyId: string,
+    before: EmployeeDetail,
+    hireDate: string,
+  ): Promise<string[]> {
+    if (before.hireDateLocked) {
+      throw new ConflictException({
+        code: 'HIRE_DATE_LOCKED',
+        message:
+          'Ya está en una planilla aprobada: su fecha de ingreso no puede cambiar.',
+        fields: {
+          hireDate: 'No se puede cambiar: ya está en una planilla aprobada.',
+        },
+      });
+    }
+    const history = await tx
+      .select({
+        id: employeeSalaryHistory.id,
+        validFrom: employeeSalaryHistory.validFrom,
+      })
+      .from(employeeSalaryHistory)
+      .where(eq(employeeSalaryHistory.employeeId, before.id))
+      .orderBy(asc(employeeSalaryHistory.validFrom));
+    const [first, next] = history;
+    if (next && hireDate >= next.validFrom) {
+      throw new BadRequestException({
+        code: 'VALIDATION_FAILED',
+        message: 'Revisa los datos marcados.',
+        fields: {
+          hireDate: `Debe ser anterior al cambio de salario del ${shortDate(next.validFrom)}.`,
+        },
+      });
+    }
+    await tx
+      .update(employeeSalaryHistory)
+      .set({ validFrom: hireDate })
+      .where(eq(employeeSalaryHistory.id, first.id));
+    await tx
+      .update(employees)
+      .set({ hireDate, updatedAt: new Date() })
+      .where(eq(employees.id, before.id));
+    return reopenRunsEndingFrom(
+      tx,
+      companyId,
+      hireDate < before.hireDate ? hireDate : before.hireDate,
+    );
   }
 
   private async row(tx: Tx, companyId: string, employeeId: string) {
@@ -498,6 +562,17 @@ export class EmployeesService {
     employeeId: string,
   ): Promise<EmployeeDetail> {
     const row = await this.row(tx, companyId, employeeId);
+    const [approved] = await tx
+      .select({ id: payrollLines.id })
+      .from(payrollLines)
+      .innerJoin(payrollRuns, eq(payrollRuns.id, payrollLines.payrollRunId))
+      .where(
+        and(
+          eq(payrollLines.employeeId, employeeId),
+          inArray(payrollRuns.status, ['aprobada', 'pagada']),
+        ),
+      )
+      .limit(1);
     const [salary] = can(m.role, 'salarios.ver')
       ? await tx
           .select({
@@ -536,6 +611,7 @@ export class EmployeesService {
       terminationDate: row.terminationDate,
       monthlySalary: salary?.monthlySalary ?? null,
       salarySince: salary?.validFrom ?? null,
+      hireDateLocked: Boolean(approved),
     };
   }
 }

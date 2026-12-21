@@ -87,6 +87,8 @@ import { Icon } from './icon';
     >
     @if (message(); as m) {
       <pt-field-error [id]="inputId() + '-error'" [message]="m" />
+    } @else if (hint(); as h) {
+      <span class="pt-hint" [id]="inputId() + '-hint'">{{ h }}</span>
     }
     @if (open()) {
       <div class="df-backdrop" aria-hidden="true"></div>
@@ -456,6 +458,8 @@ export class DateField implements ControlValueAccessor, Validator {
   readonly max = input<string | null>(null);
   /** An error from the page (required, server); the field's own wins. */
   readonly error = input<string | null>(null);
+  /** Help below the field, replaced by the error when there is one. */
+  readonly hint = input<string | null>(null);
 
   protected readonly weekdays = WEEKDAYS;
   protected readonly weekdayNames = WEEKDAY_NAMES;
@@ -485,7 +489,11 @@ export class DateField implements ControlValueAccessor, Validator {
   protected readonly describedBy = computed(() =>
     [
       `${this.inputId()}-format`,
-      this.message() ? `${this.inputId()}-error` : null,
+      this.message()
+        ? `${this.inputId()}-error`
+        : this.hint()
+          ? `${this.inputId()}-hint`
+          : null,
     ]
       .filter(Boolean)
       .join(' '),
