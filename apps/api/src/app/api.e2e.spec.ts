@@ -68,6 +68,8 @@ describe.skipIf(!base)('API (e2e)', () => {
       AUTH_RATE_LIMIT: false,
       RESEND_API_KEY: 're_test_key',
       EMAIL_FROM: 'Peopletrak <notificaciones@peopletrak.test>',
+      S3_REGION: 'auto',
+      S3_FORCE_PATH_STYLE: false,
     };
     const { AppModule } = await import('./app.module');
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })

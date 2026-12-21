@@ -1,4 +1,11 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  type ElementRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import {
   NavigationEnd,
   Router,
@@ -11,6 +18,7 @@ import { filter } from 'rxjs';
 import { ROLE_LABELS } from '../core/api.types';
 import { firstSettingsPath } from '../configuracion/settings-nav';
 import { SessionStore } from '../core/session.store';
+import { CompanyLogo } from '../ui/company-logo';
 import { Icon, type IconName } from '../ui/icon';
 
 interface NavItem {
@@ -22,7 +30,7 @@ interface NavItem {
 /** App shell: SideNav (brand-deep) + top bar + routed content, per the key-page mockups. */
 @Component({
   selector: 'pt-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, CompanyLogo],
   template: `
     <a class="pt-skip-link" href="#contenido">Saltar al contenido</a>
     <div class="shell">
@@ -40,33 +48,76 @@ interface NavItem {
             height="28"
           />Peopletrak
         </a>
-        <div class="company-switcher">
-          @if (companies().length > 0) {
-            <label class="company-switcher-label" for="empresa-activa"
-              >Empresa</label
-            >
-            <select
-              id="empresa-activa"
-              class="company-select"
-              (change)="selectCompany($any($event.target).value)"
-            >
-              @for (c of companies(); track c.id) {
-                <option
-                  [value]="c.id"
-                  [selected]="c.id === activeCompany()?.id"
-                >
-                  {{ c.legalName }}
-                </option>
-              }
-            </select>
+        @if (activeCompany(); as active) {
+          <button
+            #trigger
+            type="button"
+            id="empresa-activa"
+            class="company-switcher company-trigger"
+            popovertarget="empresas"
+            aria-haspopup="true"
+            [attr.aria-expanded]="pickerOpen()"
+            aria-controls="empresas"
+          >
+            <pt-company-logo [company]="active" [size]="32" />
+            <span class="company-trigger-text">
+              <span class="company-switcher-label">Empresa</span>
+              <span class="company-name">{{ active.legalName }}</span>
+            </span>
             <pt-icon name="chevronDown" />
-          } @else {
+          </button>
+          <div
+            #picker
+            id="empresas"
+            class="company-picker"
+            popover
+            role="dialog"
+            aria-labelledby="empresas-title"
+            (toggle)="onPickerToggle($event)"
+            (keydown)="onPickerKey($event)"
+          >
+            <p class="company-picker-title" id="empresas-title">
+              Cambiar de empresa
+            </p>
+            <ul class="company-options">
+              @for (c of companies(); track c.id) {
+                <li>
+                  <button
+                    type="button"
+                    class="company-option"
+                    [attr.aria-current]="c.id === active.id ? 'true' : null"
+                    (click)="pickCompany(c.id)"
+                  >
+                    <pt-company-logo [company]="c" [size]="36" />
+                    <span class="company-option-text">
+                      <span class="company-option-name">{{ c.legalName }}</span>
+                      <span class="company-option-meta">RUC {{ c.ruc }}</span>
+                    </span>
+                    @if (c.id === active.id) {
+                      <pt-icon name="check" />
+                    }
+                  </button>
+                </li>
+              }
+            </ul>
+            @if (canManageCompanies()) {
+              <a
+                class="company-picker-manage"
+                routerLink="/configuracion/empresas"
+                (click)="closePicker()"
+              >
+                <pt-icon name="settings" />Administrar empresas
+              </a>
+            }
+          </div>
+        } @else {
+          <div class="company-switcher">
             <span class="company-switcher-label">Empresa</span>
             <a class="company-empty" routerLink="/empresa/nueva"
               >Configura tu empresa</a
             >
-          }
-        </div>
+          </div>
+        }
         @for (item of main; track item.path) {
           <a
             class="pt-navlink"
@@ -185,32 +236,132 @@ interface NavItem {
       color: var(--on-brand-deep-muted);
       font: var(--text-caption);
     }
-    .company-switcher > pt-icon {
-      position: absolute;
-      right: 12px;
-      bottom: 10px;
-      pointer-events: none;
-    }
-    .company-select {
-      appearance: none;
-      width: 100%;
-      padding: 0 24px 0 0;
-      border: 0;
-      background: transparent;
-      color: var(--on-brand-deep);
-      font: var(--text-label);
-      font-weight: 500;
+    .company-trigger {
+      flex-direction: row;
+      align-items: center;
+      gap: var(--space-3);
+      width: calc(100% - 2 * var(--space-1));
+      padding: var(--space-2);
       cursor: pointer;
+    }
+    .company-trigger:hover,
+    .company-trigger[aria-expanded='true'] {
+      background: var(--nav-active);
+    }
+    .company-trigger > pt-icon {
+      flex: none;
+      margin-left: auto;
+      color: var(--on-brand-deep-muted);
+    }
+    .company-trigger-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .company-name {
+      overflow: hidden;
+      white-space: nowrap;
       text-overflow: ellipsis;
     }
-    .company-select option {
-      color: var(--ink);
-      background: var(--surface-raised);
-    }
-    .company-select:focus-visible,
+    .company-trigger:focus-visible,
     .company-empty:focus-visible {
       outline: 2px solid var(--nav-accent);
       outline-offset: 2px;
+    }
+
+    /* In the top layer: placed under the trigger when it opens. */
+    .company-picker {
+      position: fixed;
+      inset: auto;
+      margin: 0;
+      width: 320px;
+      max-width: calc(100vw - 2 * var(--space-4));
+      max-height: min(480px, calc(100vh - var(--space-8)));
+      overflow-y: auto;
+      padding: var(--space-2);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      background: var(--surface-raised);
+      color: var(--ink);
+      box-shadow: var(--shadow-lg);
+    }
+    .company-picker-title {
+      margin: 0;
+      padding: var(--space-2) var(--space-3) var(--space-1);
+      font: var(--text-caption-strong);
+      color: var(--ink-muted);
+    }
+    .company-options {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .company-option {
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      width: 100%;
+      padding: var(--space-2) var(--space-3);
+      border: 0;
+      border-radius: var(--radius-md);
+      background: transparent;
+      color: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+    .company-option:hover {
+      background: var(--surface-sunken);
+    }
+    .company-option[aria-current='true'] {
+      background: var(--primary-soft);
+    }
+    .company-option:focus-visible,
+    .company-picker-manage:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: -2px;
+    }
+    .company-option > pt-icon {
+      flex: none;
+      margin-left: auto;
+      color: var(--primary);
+    }
+    .company-option-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .company-option-name {
+      font: var(--text-body-strong);
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .company-option-meta {
+      font: var(--text-caption);
+      color: var(--ink-muted);
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    /* Initials stay visible on the highlighted row. */
+    .company-option[aria-current='true'] pt-company-logo:not(.has-logo) {
+      background: var(--surface-raised);
+    }
+    .company-picker-manage {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      margin-top: var(--space-2);
+      padding: var(--space-3);
+      border-top: 1px solid var(--line);
+      border-radius: 0 0 var(--radius-md) var(--radius-md);
+      color: var(--primary);
+      font: var(--text-label);
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .company-picker-manage:hover {
+      background: var(--surface-sunken);
     }
     .company-empty {
       color: var(--on-brand-deep);
@@ -414,8 +565,61 @@ export class Shell {
       .subscribe(() => this.navOpen.set(false));
   }
 
-  protected selectCompany(id: string) {
+  private readonly trigger =
+    viewChild<ElementRef<HTMLButtonElement>>('trigger');
+  private readonly picker = viewChild<ElementRef<HTMLElement>>('picker');
+  protected readonly pickerOpen = signal(false);
+  protected readonly canManageCompanies = computed(() =>
+    this.session.can('empresas.gestionar'),
+  );
+
+  /** Places the popover under the trigger and focuses the active company. */
+  protected onPickerToggle(event: Event) {
+    const open = (event as ToggleEvent).newState === 'open';
+    this.pickerOpen.set(open);
+    const picker = this.picker()?.nativeElement;
+    const trigger = this.trigger()?.nativeElement;
+    if (!open || !picker || !trigger) return;
+    const r = trigger.getBoundingClientRect();
+    picker.style.top = `${r.bottom + 6}px`;
+    picker.style.left = `${Math.max(8, r.left)}px`;
+    (
+      picker.querySelector<HTMLElement>('[aria-current="true"]') ??
+      picker.querySelector<HTMLElement>('.company-option')
+    )?.focus();
+  }
+
+  /** Arrows, Home and End move between companies; Escape is the browser's. */
+  protected onPickerKey(event: KeyboardEvent) {
+    const options = [
+      ...(this.picker()?.nativeElement.querySelectorAll<HTMLElement>(
+        '.company-option',
+      ) ?? []),
+    ];
+    const at = options.indexOf(document.activeElement as HTMLElement);
+    const next =
+      event.key === 'ArrowDown'
+        ? (at + 1) % options.length
+        : event.key === 'ArrowUp'
+          ? (at - 1 + options.length) % options.length
+          : event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? options.length - 1
+              : null;
+    if (next === null || options.length === 0) return;
+    event.preventDefault();
+    options[next].focus();
+  }
+
+  protected pickCompany(id: string) {
     this.session.selectCompany(id);
+    this.closePicker();
+    this.trigger()?.nativeElement.focus();
+  }
+
+  protected closePicker() {
+    this.picker()?.nativeElement.hidePopover?.();
   }
 
   protected async signOut() {

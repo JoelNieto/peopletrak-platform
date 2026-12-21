@@ -1,9 +1,12 @@
+import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import {
   companies,
@@ -19,6 +22,8 @@ import { FIELD_CRYPTO, type FieldCrypto, mask } from '../common/field-crypto';
 import { isUniqueViolation } from '../common/pg-errors';
 import { DB } from '../db/db.module';
 import { last4, normalizeBankAccount } from '../employees/panama-id';
+import { OBJECT_STORAGE, type ObjectStorage } from '../storage/object-storage';
+import { contentTypeOfKey, logoFormat, MAX_LOGO_BYTES } from './logo-image';
 import type {
   CreateCompanyInput,
   UpdateCompanyInput,
@@ -34,6 +39,11 @@ export interface CompanySummary {
   riskRate: string;
   /** Days before the pay date when novedades close (FR-CIC-14). */
   cutoffDays: number;
+  /**
+   * Changes with every new logo, null without one: the web asks for
+   * `GET /companies/:id/logo?v=<logoVersion>` (#27).
+   */
+  logoVersion: string | null;
 }
 
 /** One company for its settings page; the bank account always masked. */
@@ -51,6 +61,8 @@ export interface CompanyDetail extends CompanySummary {
   payrollRunCount: number;
   /** Approved or paid runs: once there is one, the RUC and DV are fixed (#29). */
   approvedRunCount: number;
+  /** False when the server has no file storage: the logo can't be changed. */
+  logoUploads: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -64,23 +76,145 @@ const summaryColumns = {
   payFrequency: companies.payFrequency,
   riskRate: companies.riskRate,
   cutoffDays: companies.cutoffDays,
+  logoKey: companies.logoKey,
 };
+
+function summary({
+  logoKey,
+  ...row
+}: { logoKey: string | null } & Omit<CompanySummary, 'logoVersion'>) {
+  return { ...row, logoVersion: versionOf(logoKey) };
+}
 
 @Injectable()
 export class CompaniesService {
+  private readonly logger = new Logger(CompaniesService.name);
+
   constructor(
     @Inject(DB) private readonly db: Database,
     @Inject(FIELD_CRYPTO) private readonly crypto: FieldCrypto,
+    @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage | null,
   ) {}
 
-  list(m: MembershipContext): Promise<CompanySummary[]> {
-    return withTenant(this.db, m.organizationId, (tx) =>
+  /** The logo's bytes and type; 404 when the company has none. */
+  async logo(
+    m: MembershipContext,
+    companyId: string,
+  ): Promise<{ bytes: Uint8Array; contentType: string }> {
+    const key = await withTenant(this.db, m.organizationId, async (tx) => {
+      await assertCompanyAccess(tx, m, companyId);
+      const [c] = await tx
+        .select({ logoKey: companies.logoKey })
+        .from(companies)
+        .where(eq(companies.id, companyId));
+      return c.logoKey;
+    });
+    const bytes = key && this.storage ? await this.storage.get(key) : null;
+    if (!key || !bytes) {
+      throw new NotFoundException({
+        code: 'LOGO_NOT_FOUND',
+        message: 'Esta empresa no tiene logo.',
+      });
+    }
+    return { bytes, contentType: contentTypeOfKey(key) };
+  }
+
+  /**
+   * Stores a new logo (FR-EMP-12): PNG, JPEG or WebP up to 1 MB, checked by
+   * its bytes. Each upload gets a new key under the organization; the old
+   * file is removed once the company points at the new one.
+   */
+  async setLogo(
+    m: MembershipContext,
+    companyId: string,
+    bytes: Uint8Array,
+  ): Promise<{ before: string | null; after: CompanyDetail }> {
+    const storage = this.requireStorage();
+    if (bytes.length > MAX_LOGO_BYTES)
+      throw fieldError(
+        'logo',
+        'El logo pesa más de 1 MB. Usa uno más liviano.',
+      );
+    const format = logoFormat(bytes);
+    if (!format) throw fieldError('logo', 'Usa una imagen PNG, JPG o WebP.');
+    // Access first, so a company of another tenant gets 404 before any upload.
+    await withTenant(this.db, m.organizationId, (tx) =>
+      assertCompanyAccess(tx, m, companyId),
+    );
+    const key = `${m.organizationId}/companies/${companyId}/logo-${randomUUID()}.${format.extension}`;
+    await storage.put(key, bytes, format.contentType);
+    let before: string | null;
+    let after: CompanyDetail;
+    try {
+      ({ before, after } = await this.replaceLogoKey(m, companyId, key));
+    } catch (err) {
+      await this.removeObject(key);
+      throw err;
+    }
+    if (before) await this.removeObject(before);
+    return { before: versionOf(before), after };
+  }
+
+  /** Removes the logo; does nothing when there is none. */
+  async removeLogo(
+    m: MembershipContext,
+    companyId: string,
+  ): Promise<{ before: string | null; after: CompanyDetail }> {
+    this.requireStorage();
+    const { before, after } = await this.replaceLogoKey(m, companyId, null);
+    if (before) await this.removeObject(before);
+    return { before: versionOf(before), after };
+  }
+
+  private replaceLogoKey(
+    m: MembershipContext,
+    companyId: string,
+    key: string | null,
+  ) {
+    return withTenant(this.db, m.organizationId, async (tx) => {
+      await assertCompanyAccess(tx, m, companyId);
+      const [c] = await tx
+        .select({ logoKey: companies.logoKey })
+        .from(companies)
+        .where(eq(companies.id, companyId))
+        .for('update');
+      await tx
+        .update(companies)
+        .set({ logoKey: key, updatedAt: new Date() })
+        .where(eq(companies.id, companyId));
+      return { before: c.logoKey, after: await this.detail(tx, companyId) };
+    });
+  }
+
+  private requireStorage(): ObjectStorage {
+    if (!this.storage) {
+      throw new ServiceUnavailableException({
+        code: 'STORAGE_DISABLED',
+        message:
+          'El servidor no tiene almacenamiento de archivos configurado; no se puede cambiar el logo.',
+      });
+    }
+    return this.storage;
+  }
+
+  /** A file left behind costs little; the request has already succeeded. */
+  private async removeObject(key: string) {
+    try {
+      await this.storage?.delete(key);
+    } catch (err) {
+      this.logger.warn(`No se pudo borrar ${key}: ${String(err)}`);
+    }
+  }
+
+  async list(m: MembershipContext): Promise<CompanySummary[]> {
+    const rows = await withTenant(this.db, m.organizationId, (tx) =>
       tx
         .select(summaryColumns)
         .from(companies)
         .where(m.companyIds ? inArray(companies.id, m.companyIds) : undefined)
         .orderBy(asc(companies.legalName)),
     );
+    return rows.map(summary);
   }
 
   async create(
@@ -99,7 +233,7 @@ export class CompaniesService {
           })
           .returning(summaryColumns),
       );
-      return row;
+      return summary(row);
     } catch (err) {
       throw companyConflict(err);
     }
@@ -241,10 +375,17 @@ export class CompaniesService {
       activeEmployeeCount: active,
       payrollRunCount: runs,
       approvedRunCount: approved,
+      logoVersion: versionOf(c.logoKey),
+      logoUploads: this.storage !== null,
       createdAt: c.createdAt,
       updatedAt: c.updatedAt,
     };
   }
+}
+
+/** «logo-<uuid>.png» → the uuid: enough to tell one logo from the next. */
+function versionOf(key: string | null): string | null {
+  return key?.match(/logo-([0-9a-f-]+)\./)?.[1] ?? null;
 }
 
 function fieldError(field: string, message: string) {
