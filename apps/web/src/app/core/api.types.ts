@@ -37,6 +37,8 @@ export interface Company {
   cutoffDays: number;
   /** Changes with each new logo; null without one (FR-EMP-12). */
   logoVersion: string | null;
+  /** Set when archived: read-only and out of the selector (FR-EMP-13). */
+  archivedAt: string | null;
 }
 
 /** One company for its settings page; the account comes masked. */
@@ -53,6 +55,8 @@ export interface CompanyDetail extends Company {
   /** Any run fixes the pay frequency. */
   payrollRunCount: number;
   approvedRunCount: number;
+  /** Runs not yet paid: while there is one, it can't be archived. */
+  unpaidRunCount: number;
   /** False when the server has no file storage configured. */
   logoUploads: boolean;
   createdAt: string;

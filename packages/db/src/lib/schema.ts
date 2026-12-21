@@ -136,6 +136,11 @@ export const companies = pgTable(
     address: text('address'),
     phone: text('phone'),
     contactEmail: text('contact_email'),
+    /**
+     * Archived companies are read-only (#28): a trigger refuses changes to
+     * the company and to its employees, salaries, runs and novedades.
+     */
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

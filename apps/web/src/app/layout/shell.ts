@@ -61,7 +61,9 @@ interface NavItem {
           >
             <pt-company-logo [company]="active" [size]="32" />
             <span class="company-trigger-text">
-              <span class="company-switcher-label">Empresa</span>
+              <span class="company-switcher-label">{{
+                active.archivedAt ? 'Empresa archivada' : 'Empresa'
+              }}</span>
               <span class="company-name">{{ active.legalName }}</span>
             </span>
             <pt-icon name="chevronDown" />
@@ -91,7 +93,11 @@ interface NavItem {
                     <pt-company-logo [company]="c" [size]="36" />
                     <span class="company-option-text">
                       <span class="company-option-name">{{ c.legalName }}</span>
-                      <span class="company-option-meta">RUC {{ c.ruc }}</span>
+                      <span class="company-option-meta">{{
+                        c.archivedAt
+                          ? 'Archivada · solo consulta'
+                          : 'RUC ' + c.ruc
+                      }}</span>
                     </span>
                     @if (c.id === active.id) {
                       <pt-icon name="check" />
@@ -191,6 +197,15 @@ interface NavItem {
           </span>
         </header>
         <main id="contenido" tabindex="-1">
+          @if (activeCompany()?.archivedAt) {
+            <div class="pt-alert pt-alert-warning archived-note" role="note">
+              <pt-icon name="warning" />
+              <p class="pt-alert-text">
+                {{ activeCompany()?.legalName }} está archivada: puedes
+                consultar sus planillas y colaboradores, pero no cambiarlos.
+              </p>
+            </div>
+          }
           <router-outlet />
         </main>
       </div>
@@ -235,6 +250,9 @@ interface NavItem {
       display: block;
       color: var(--on-brand-deep-muted);
       font: var(--text-caption);
+    }
+    .archived-note {
+      margin-bottom: var(--space-6);
     }
     .company-trigger {
       flex-direction: row;
@@ -520,7 +538,15 @@ export class Shell {
   protected readonly navOpen = signal(false);
   protected readonly me = this.session.me;
   protected readonly membership = this.session.membership;
-  protected readonly companies = computed(() => this.session.companies() ?? []);
+  /**
+   * The selector's companies: archived ones stay out (#28), unless it is the
+   * one being looked at.
+   */
+  protected readonly companies = computed(() => {
+    const list = this.session.activeCompanies();
+    const active = this.activeCompany();
+    return active?.archivedAt ? [active, ...list] : list;
+  });
   protected readonly activeCompany = this.session.activeCompany;
   protected readonly roleLabel = computed(() => {
     const role = this.membership()?.role;

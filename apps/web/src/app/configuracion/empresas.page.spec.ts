@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -11,12 +13,14 @@ describe('EmpresasPage', () => {
   const text = (el: Element) =>
     el.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
-  it('lists the companies with a link to each, after reloading them (FR-EMP-06)', async () => {
+  it('lists the companies with a link to each, archived ones last (FR-EMP-06, FR-EMP-13)', async () => {
     const companies = signal<Company[] | null>(null);
     const loadCompanies = vi.fn(async () => []);
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
         {
           provide: SessionStore,
           useValue: { companies, loadCompanies, can: () => true },
@@ -38,18 +42,41 @@ describe('EmpresasPage', () => {
         cssEmployerNumber: '87-654-3210',
         payFrequency: 'mensual',
         riskRate: '2.10',
+        cutoffDays: 0,
+        logoVersion: null,
+        archivedAt: '2026-12-20T10:00:00Z',
+      },
+      {
+        id: 'c2',
+        legalName: 'Servicios Sol, S.A.',
+        ruc: '155600001-2-2018',
+        dv: '12',
+        cssEmployerNumber: '87-000-0001',
+        payFrequency: 'quincenal',
+        riskRate: '0.56',
+        cutoffDays: 0,
+        logoVersion: null,
+        archivedAt: null,
       },
     ]);
     fixture.detectChanges();
     const cells = [...el.querySelectorAll('tbody td')].map(text);
+    // Archived last, marked; each with its logo or initials.
     expect(cells).toEqual([
-      'Comercial Las Brisas, S.A.',
+      'SSServicios Sol, S.A.',
+      '155600001-2-2018 DV 12',
+      '87-000-0001',
+      'Quincenal',
+      '0.56%',
+      'CLComercial Las Brisas, S.A.Archivada',
       '155678912-2-2019 DV 45',
       '87-654-3210',
       'Mensual',
       '2.10%',
     ]);
-    expect(query(el, 'tbody a').getAttribute('href')).toBe(
+    const rows = el.querySelectorAll('tbody tr');
+    expect(rows[1].classList.contains('archived')).toBe(true);
+    expect(query(rows[1], 'a').getAttribute('href')).toBe(
       '/configuracion/empresas/c1',
     );
     expect(query(el, 'a.pt-btn-primary').getAttribute('href')).toBe(

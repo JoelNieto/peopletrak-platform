@@ -3,15 +3,18 @@ import {
   Component,
   computed,
   effect,
+  type ElementRef,
   inject,
   input,
   linkedSignal,
   signal,
+  viewChild,
 } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import type { CompanyDetail, Envelope } from '../core/api.types';
+import { shortDate, todayInPanama } from '../core/dates';
 import { fmtInt } from '../core/format';
 import { SessionStore, toUserFacing } from '../core/session.store';
 import {
@@ -24,7 +27,10 @@ import { Icon } from '../ui/icon';
 import { EmpresaLogo } from './empresa-logo';
 import { SettingsNav } from './settings-nav';
 
-/** One company's settings: logo, data, contact and ACH account (FR-EMP-06..08, 12). */
+/**
+ * One company's settings: logo, data, contact and ACH account
+ * (FR-EMP-06..08, 12), and archiving it (FR-EMP-13).
+ */
 @Component({
   selector: 'pt-empresa',
   imports: [
@@ -70,11 +76,46 @@ import { SettingsNav } from './settings-nav';
         </div>
       }
 
+      @if (c.archivedAt) {
+        <section class="pt-alert pt-alert-warning archived" id="archivada">
+          <pt-icon name="warning" />
+          <div>
+            <p class="pt-alert-title">
+              Archivada el {{ archivedOn(c.archivedAt) }}
+            </p>
+            <p class="pt-alert-text">
+              Solo se puede consultar: no se agregan colaboradores ni planillas,
+              ni cambian sus datos. Sus planillas e informes siguen disponibles.
+            </p>
+            @if (archiveError(); as m) {
+              <p class="pt-alert-text error" role="alert">{{ m }}</p>
+            }
+            <div class="archived-actions">
+              <button
+                type="button"
+                class="pt-btn pt-btn-secondary pt-btn-sm"
+                (click)="viewRuns(c.id)"
+              >
+                Ver sus planillas
+              </button>
+              <button
+                type="button"
+                class="pt-btn pt-btn-secondary pt-btn-sm"
+                [disabled]="archiving()"
+                (click)="unarchive()"
+              >
+                {{ archiving() ? 'Reactivando…' : 'Reactivar empresa' }}
+              </button>
+            </div>
+          </div>
+        </section>
+      }
+
       <pt-empresa-logo
         [companyId]="c.id"
         [companyName]="c.legalName"
         [version]="logoVersion()"
-        [uploads]="c.logoUploads"
+        [uploads]="c.logoUploads && !c.archivedAt"
         (changed)="logoChanged($event)"
       />
 
@@ -97,24 +138,90 @@ import { SettingsNav } from './settings-nav';
           [currentAccount]="c.bankAccount"
           [activities]="activities()"
         />
-        <div class="pt-form-actions">
+        @if (!c.archivedAt) {
+          <div class="pt-form-actions">
+            <button
+              type="button"
+              class="pt-btn pt-btn-secondary"
+              [disabled]="busy()"
+              (click)="fill(c)"
+            >
+              Descartar cambios
+            </button>
+            <button
+              class="pt-btn pt-btn-primary"
+              type="submit"
+              [disabled]="busy()"
+            >
+              {{ busy() ? 'Guardando…' : 'Guardar cambios' }}
+            </button>
+          </div>
+        }
+      </form>
+
+      @if (!c.archivedAt) {
+        <section class="pt-card archive-card" aria-labelledby="archive-title">
+          <h2 class="pt-card-title" id="archive-title">Archivar empresa</h2>
+          <p class="pt-hint">
+            Para una empresa que ya no opera. Sale del selector de empresas y
+            queda de solo lectura; sus planillas e informes siguen disponibles y
+            puedes reactivarla cuando quieras.
+          </p>
+          @if (archiveBlockers(c); as reasons) {
+            <ul class="blockers" id="archive-blockers">
+              @for (r of reasons; track r) {
+                <li>{{ r }}</li>
+              }
+            </ul>
+          }
+          @if (archiveError(); as m) {
+            <p class="pt-error" role="alert">{{ m }}</p>
+          }
+          <div>
+            <button
+              type="button"
+              class="pt-btn pt-btn-secondary"
+              [disabled]="archiveBlockers(c) !== null"
+              [attr.aria-describedby]="
+                archiveBlockers(c) ? 'archive-blockers' : null
+              "
+              (click)="askArchive()"
+            >
+              Archivar empresa
+            </button>
+          </div>
+        </section>
+      }
+
+      <dialog #archiveDialog class="pt-dialog" aria-labelledby="archive-q">
+        <div class="pt-dialog-header">
+          <h2 class="pt-dialog-title" id="archive-q">
+            ¿Archivar {{ c.legalName }}?
+          </h2>
+        </div>
+        <p class="pt-dialog-body">
+          Sale del selector de empresas y nadie podrá agregar colaboradores ni
+          planillas, ni cambiar sus datos. Sus planillas e informes siguen
+          disponibles. Puedes reactivarla cuando quieras.
+        </p>
+        <div class="pt-dialog-footer">
           <button
             type="button"
             class="pt-btn pt-btn-secondary"
-            [disabled]="busy()"
-            (click)="fill(c)"
+            (click)="closeArchive()"
           >
-            Descartar cambios
+            Cancelar
           </button>
           <button
-            class="pt-btn pt-btn-primary"
-            type="submit"
-            [disabled]="busy()"
+            type="button"
+            class="pt-btn pt-btn-danger"
+            [disabled]="archiving()"
+            (click)="archive()"
           >
-            {{ busy() ? 'Guardando…' : 'Guardar cambios' }}
+            {{ archiving() ? 'Archivando…' : 'Archivar empresa' }}
           </button>
         </div>
-      </form>
+      </dialog>
     } @else {
       <p class="pt-hint" aria-busy="true">Cargando empresa…</p>
     }
@@ -135,11 +242,39 @@ import { SettingsNav } from './settings-nav';
     .form-card {
       margin-top: 0;
     }
+    .archive-card {
+      max-width: var(--page-form);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+    }
+    .archive-card .pt-hint {
+      margin: 0;
+      max-width: 64ch;
+    }
+    .blockers {
+      margin: 0;
+      padding-left: var(--space-5);
+      font: var(--text-small);
+      color: var(--ink);
+    }
+    .archived-actions {
+      display: flex;
+      gap: var(--space-2);
+      flex-wrap: wrap;
+      margin-top: var(--space-3);
+    }
+    .archived .error {
+      color: var(--danger);
+    }
   `,
 })
 export class EmpresaPage {
   private readonly http = inject(HttpClient);
   private readonly session = inject(SessionStore);
+  private readonly router = inject(Router);
+  private readonly archiveDialog =
+    viewChild<ElementRef<HTMLDialogElement>>('archiveDialog');
 
   /** Route parameter `:id`. */
   readonly id = input.required<string>();
@@ -174,19 +309,24 @@ export class EmpresaPage {
     () => this.company()?.logoVersion ?? null,
   );
   private readonly logoNotice = signal<string | null>(null);
+  private readonly archiveNotice = signal<string | null>(null);
+  protected readonly archiving = signal(false);
+  protected readonly archiveError = signal<string | null>(null);
 
   protected readonly busy = signal(false);
   protected readonly saved = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly fieldErrors = signal<Record<string, string>>({});
   protected readonly notice = computed(() =>
-    this.logoNotice()
-      ? this.logoNotice()
-      : this.saved()
-        ? 'Guardamos los cambios.'
-        : this.creada()
-          ? 'Creamos la empresa. Ya puedes agregar sus colaboradores.'
-          : null,
+    this.archiveNotice()
+      ? this.archiveNotice()
+      : this.logoNotice()
+        ? this.logoNotice()
+        : this.saved()
+          ? 'Guardamos los cambios.'
+          : this.creada()
+            ? 'Creamos la empresa. Ya puedes agregar sus colaboradores.'
+            : null,
   );
 
   constructor() {
@@ -216,6 +356,12 @@ export class EmpresaPage {
       bankAccountType: c.bankAccountType ?? '',
       bankAccount: '',
     });
+    // An archived company is read-only (FR-EMP-13).
+    if (c.archivedAt) {
+      this.form.disable();
+      return;
+    }
+    this.form.enable();
     const frequency = this.form.controls.payFrequency;
     if (c.payrollRunCount > 0) frequency.disable();
     else frequency.enable();
@@ -226,9 +372,86 @@ export class EmpresaPage {
     }
   }
 
+  protected archivedOn(at: string): string {
+    return shortDate(todayInPanama(new Date(at)));
+  }
+
+  /** What stops archiving it, or null when it can be archived. */
+  protected archiveBlockers(c: CompanyDetail): string[] | null {
+    const reasons = [];
+    if (c.activeEmployeeCount > 0)
+      reasons.push(
+        `Tiene ${c.activeEmployeeCount === 1 ? '1 colaborador activo' : `${fmtInt(c.activeEmployeeCount)} colaboradores activos`}: liquídalos o trasládalos primero.`,
+      );
+    if (c.unpaidRunCount > 0)
+      reasons.push(
+        `Tiene ${c.unpaidRunCount === 1 ? '1 planilla sin pagar' : `${fmtInt(c.unpaidRunCount)} planillas sin pagar`}: págalas o elimínalas primero.`,
+      );
+    return reasons.length ? reasons : null;
+  }
+
+  protected askArchive() {
+    this.archiveError.set(null);
+    this.archiveDialog()?.nativeElement.showModal();
+  }
+
+  protected closeArchive() {
+    this.archiveDialog()?.nativeElement.close();
+  }
+
+  protected archive() {
+    return this.setArchived('archive');
+  }
+
+  protected unarchive() {
+    return this.setArchived('unarchive');
+  }
+
+  /** Looks at its runs: the selector shows it while it is the active one. */
+  protected async viewRuns(id: string) {
+    this.session.selectCompany(id);
+    await this.router.navigateByUrl('/planillas');
+  }
+
+  private async setArchived(action: 'archive' | 'unarchive') {
+    this.archiving.set(true);
+    this.archiveError.set(null);
+    try {
+      await firstValueFrom(
+        this.http.post<Envelope<CompanyDetail>>(`${this.url()}/${action}`, {}),
+      );
+      if (action === 'archive') this.closeArchive();
+      this.saved.set(false);
+      this.logoNotice.set(null);
+      this.archiveNotice.set(
+        action === 'archive'
+          ? 'Archivamos la empresa. Ya no aparece en el selector.'
+          : 'Reactivamos la empresa. Ya puedes hacer cambios.',
+      );
+      this.detail.reload();
+      await this.session.loadCompanies(true).catch(() => undefined);
+      // Archiving the company in use moves the app to another one.
+      if (
+        action === 'archive' &&
+        this.session.activeCompany()?.id === this.id()
+      ) {
+        const next = this.session.activeCompanies()[0];
+        if (next) this.session.selectCompany(next.id);
+      }
+    } catch (err) {
+      if (action === 'archive') this.closeArchive();
+      this.archiveError.set(toUserFacing(err).message);
+      // The counts may have changed since the page loaded.
+      this.detail.reload();
+    } finally {
+      this.archiving.set(false);
+    }
+  }
+
   /** The logo saves on its own: the rest of the form keeps what was typed. */
   protected logoChanged(c: CompanyDetail) {
     this.saved.set(false);
+    this.archiveNotice.set(null);
     this.logoNotice.set(
       c.logoVersion ? 'Guardamos el logo.' : 'Quitamos el logo.',
     );
@@ -240,6 +463,7 @@ export class EmpresaPage {
   protected async save() {
     this.busy.set(true);
     this.logoNotice.set(null);
+    this.archiveNotice.set(null);
     this.saved.set(false);
     this.error.set(null);
     this.fieldErrors.set({});

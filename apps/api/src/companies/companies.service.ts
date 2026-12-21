@@ -19,6 +19,7 @@ import {
 import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
 import type { MembershipContext } from '../auth/request-context';
 import { FIELD_CRYPTO, type FieldCrypto, mask } from '../common/field-crypto';
+import { companyArchived } from '../common/archived-company.filter';
 import { isUniqueViolation } from '../common/pg-errors';
 import { DB } from '../db/db.module';
 import { last4, normalizeBankAccount } from '../employees/panama-id';
@@ -44,6 +45,8 @@ export interface CompanySummary {
    * `GET /companies/:id/logo?v=<logoVersion>` (#27).
    */
   logoVersion: string | null;
+  /** Set when archived: read-only, out of the selector (#28). */
+  archivedAt: Date | null;
 }
 
 /** One company for its settings page; the bank account always masked. */
@@ -61,6 +64,8 @@ export interface CompanyDetail extends CompanySummary {
   payrollRunCount: number;
   /** Approved or paid runs: once there is one, the RUC and DV are fixed (#29). */
   approvedRunCount: number;
+  /** Runs not yet paid: while there is one, the company can't be archived (#28). */
+  unpaidRunCount: number;
   /** False when the server has no file storage: the logo can't be changed. */
   logoUploads: boolean;
   createdAt: Date;
@@ -77,6 +82,7 @@ const summaryColumns = {
   riskRate: companies.riskRate,
   cutoffDays: companies.cutoffDays,
   logoKey: companies.logoKey,
+  archivedAt: companies.archivedAt,
 };
 
 function summary({
@@ -137,10 +143,16 @@ export class CompaniesService {
       );
     const format = logoFormat(bytes);
     if (!format) throw fieldError('logo', 'Usa una imagen PNG, JPG o WebP.');
-    // Access first, so a company of another tenant gets 404 before any upload.
-    await withTenant(this.db, m.organizationId, (tx) =>
-      assertCompanyAccess(tx, m, companyId),
-    );
+    // Access first, so a company of another tenant gets 404 before any
+    // upload, and an archived one 409.
+    await withTenant(this.db, m.organizationId, async (tx) => {
+      await assertCompanyAccess(tx, m, companyId);
+      const [c] = await tx
+        .select({ archivedAt: companies.archivedAt })
+        .from(companies)
+        .where(eq(companies.id, companyId));
+      if (c.archivedAt) throw companyArchived();
+    });
     const key = `${m.organizationId}/companies/${companyId}/logo-${randomUUID()}.${format.extension}`;
     await storage.put(key, bytes, format.contentType);
     let before: string | null;
@@ -164,6 +176,50 @@ export class CompaniesService {
     const { before, after } = await this.replaceLogoKey(m, companyId, null);
     if (before) await this.removeObject(before);
     return { before: versionOf(before), after };
+  }
+
+  /**
+   * Archives the company (FR-EMP-13): only without active employees and
+   * with every run paid; the database checks it too. Archiving twice is a
+   * no-op.
+   */
+  archive(m: MembershipContext, companyId: string) {
+    return this.setArchived(m, companyId, true);
+  }
+
+  /** Makes an archived company editable again. */
+  unarchive(m: MembershipContext, companyId: string) {
+    return this.setArchived(m, companyId, false);
+  }
+
+  private setArchived(
+    m: MembershipContext,
+    companyId: string,
+    archived: boolean,
+  ): Promise<{ changed: boolean; after: CompanyDetail }> {
+    return withTenant(this.db, m.organizationId, async (tx) => {
+      await assertCompanyAccess(tx, m, companyId);
+      const before = await this.detail(tx, companyId, true);
+      if (!!before.archivedAt === archived)
+        return { changed: false, after: before };
+      if (archived && before.activeEmployeeCount > 0) {
+        throw new ConflictException({
+          code: 'COMPANY_HAS_ACTIVE_EMPLOYEES',
+          message: `La empresa tiene ${before.activeEmployeeCount === 1 ? '1 colaborador activo' : `${before.activeEmployeeCount} colaboradores activos`}: liquídalos o trasládalos antes de archivarla.`,
+        });
+      }
+      if (archived && before.unpaidRunCount > 0) {
+        throw new ConflictException({
+          code: 'COMPANY_HAS_OPEN_RUNS',
+          message: `La empresa tiene ${before.unpaidRunCount === 1 ? '1 planilla sin pagar' : `${before.unpaidRunCount} planillas sin pagar`}: págalas o elimínalas antes de archivarla.`,
+        });
+      }
+      await tx
+        .update(companies)
+        .set({ archivedAt: archived ? new Date() : null })
+        .where(eq(companies.id, companyId));
+      return { changed: true, after: await this.detail(tx, companyId) };
+    });
   }
 
   private replaceLogoKey(
@@ -347,11 +403,14 @@ export class CompaniesService {
       .where(
         and(eq(employees.companyId, companyId), eq(employees.status, 'activo')),
       );
-    const [{ runs, approved }] = await tx
+    const [{ runs, approved, unpaid }] = await tx
       .select({
         runs: count(),
         approved: count(
           sql`case when ${payrollRuns.status} in ('aprobada', 'pagada') then 1 end`,
+        ),
+        unpaid: count(
+          sql`case when ${payrollRuns.status} <> 'pagada' then 1 end`,
         ),
       })
       .from(payrollRuns)
@@ -375,6 +434,8 @@ export class CompaniesService {
       activeEmployeeCount: active,
       payrollRunCount: runs,
       approvedRunCount: approved,
+      unpaidRunCount: unpaid,
+      archivedAt: c.archivedAt,
       logoVersion: versionOf(c.logoKey),
       logoUploads: this.storage !== null,
       createdAt: c.createdAt,

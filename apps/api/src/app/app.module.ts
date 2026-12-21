@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
-import { APP_INTERCEPTOR } from '@nestjs/core';
+import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import { AuthModule } from '../auth/auth.module';
+import { ArchivedCompanyFilter } from '../common/archived-company.filter';
 import { AuditService } from '../common/audit.service';
 import { EnvelopeInterceptor } from '../common/envelope.interceptor';
 import { FIELD_CRYPTO, FieldCrypto } from '../common/field-crypto';
@@ -52,6 +53,7 @@ import { ConfigModule } from './config.module';
   ],
   providers: [
     { provide: APP_INTERCEPTOR, useClass: EnvelopeInterceptor },
+    { provide: APP_FILTER, useClass: ArchivedCompanyFilter },
     {
       provide: FIELD_CRYPTO,
       inject: [APP_CONFIG],

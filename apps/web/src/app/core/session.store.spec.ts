@@ -32,6 +32,9 @@ const company = (id: string): Company => ({
   cssEmployerNumber: '1',
   payFrequency: 'quincenal',
   riskRate: '0.56',
+  cutoffDays: 0,
+  logoVersion: null,
+  archivedAt: null,
 });
 
 describe('SessionStore', () => {
@@ -433,6 +436,32 @@ describe('SessionStore', () => {
       const s = setup();
       const p = s.loadCompanies();
       ctrl.expectOne('/api/v1/companies').flush({ data: [company('a')] });
+      await p;
+      expect(s.activeCompany()?.id).toBe('a');
+    });
+
+    it('leaves archived companies out of the selector, unless chosen (#28)', async () => {
+      const s = setup();
+      const p = s.loadCompanies();
+      const old = { ...company('a'), archivedAt: '2026-12-20T10:00:00Z' };
+      ctrl.expectOne('/api/v1/companies').flush({ data: [old, company('b')] });
+      await p;
+      expect(s.companies()?.map((c) => c.id)).toEqual(['a', 'b']);
+      expect(s.activeCompanies().map((c) => c.id)).toEqual(['b']);
+      // Not the default, even first in the list…
+      expect(s.activeCompany()?.id).toBe('b');
+      // …but it can be chosen to look at its runs.
+      s.selectCompany('a');
+      expect(s.activeCompany()?.id).toBe('a');
+    });
+
+    it('works in an archived company when every one is archived', async () => {
+      localStorage.removeItem('pt.activeCompany');
+      const s = setup();
+      const p = s.loadCompanies();
+      ctrl.expectOne('/api/v1/companies').flush({
+        data: [{ ...company('a'), archivedAt: '2026-12-20T10:00:00Z' }],
+      });
       await p;
       expect(s.activeCompany()?.id).toBe('a');
     });

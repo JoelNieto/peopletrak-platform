@@ -155,6 +155,52 @@ export class CompaniesController {
     return after;
   }
 
+  /** Archives the company: read-only and out of the selector (FR-EMP-13). */
+  @Post(':companyId/archive')
+  @HttpCode(200)
+  @RequirePermission('empresas.gestionar')
+  async archive(
+    @Ctx() ctx: RequestContext,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+  ) {
+    const { changed, after } = await this.companies.archive(
+      tenantOf(ctx),
+      companyId,
+    );
+    if (changed) {
+      this.audit.record(ctx, {
+        action: 'company.archive',
+        entityType: 'company',
+        entityId: companyId,
+        before: { archivedAt: null },
+        after: { archivedAt: after.archivedAt },
+      });
+    }
+    return after;
+  }
+
+  @Post(':companyId/unarchive')
+  @HttpCode(200)
+  @RequirePermission('empresas.gestionar')
+  async unarchive(
+    @Ctx() ctx: RequestContext,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+  ) {
+    const { changed, after } = await this.companies.unarchive(
+      tenantOf(ctx),
+      companyId,
+    );
+    if (changed) {
+      this.audit.record(ctx, {
+        action: 'company.unarchive',
+        entityType: 'company',
+        entityId: companyId,
+        after: { archivedAt: null },
+      });
+    }
+    return after;
+  }
+
   /** The logo's bytes (FR-EMP-12). The URL changes with each logo, so it caches. */
   @Get(':companyId/logo')
   @RequirePermission('empresas.ver')

@@ -35,6 +35,7 @@ const meta = (over: Partial<EmployeeListMeta> = {}): EmployeeListMeta => ({
 describe('ColaboradoresPage', () => {
   let ctrl: HttpTestingController;
   let navigate: ReturnType<typeof vi.spyOn>;
+  let archivedAt: string | null = null;
   const URL = '/api/v1/companies/c1/employees';
 
   async function open(
@@ -53,7 +54,11 @@ describe('ColaboradoresPage', () => {
         {
           provide: SessionStore,
           useValue: {
-            activeCompany: () => ({ id: 'c1', legalName: 'Comercial Brisas' }),
+            activeCompany: () => ({
+              id: 'c1',
+              legalName: 'Comercial Brisas',
+              archivedAt,
+            }),
             can: (p: string) => permissions.includes(p),
           },
         },
@@ -145,6 +150,17 @@ describe('ColaboradoresPage', () => {
     const withPerm = await open(['colaboradores.gestionar']);
     expect(withPerm.el.textContent).toContain('Agregar colaborador');
     expect(withPerm.el.textContent).toContain('Importar Excel');
+  });
+
+  it('offers neither in an archived company (FR-EMP-13)', async () => {
+    archivedAt = '2026-12-20T10:00:00Z';
+    try {
+      const { el } = await open(['colaboradores.gestionar']);
+      expect(el.textContent).not.toContain('Agregar colaborador');
+      expect(el.textContent).not.toContain('Importar Excel');
+    } finally {
+      archivedAt = null;
+    }
   });
 
   it('marks status badges: inactive, without bank account, active', async () => {

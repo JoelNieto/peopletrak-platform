@@ -440,8 +440,11 @@ export class ColaboradoresPage {
   });
   protected readonly tabs = TABS;
   protected readonly company = this.session.activeCompany;
-  protected readonly canManage = computed(() =>
-    this.session.can('colaboradores.gestionar'),
+  /** Not in an archived company: it is read-only (FR-EMP-13). */
+  protected readonly canManage = computed(
+    () =>
+      this.session.can('colaboradores.gestionar') &&
+      !this.session.activeCompany()?.archivedAt,
   );
   protected readonly search = linkedSignal(() => this.q() ?? '');
 

@@ -48,6 +48,7 @@ function summary(over: Partial<PayrollRunSummary>): PayrollRunSummary {
 
 describe('PlanillasPage', () => {
   let ctrl: HttpTestingController;
+  let archivedAt: string | null = null;
 
   async function open(
     runs: PayrollRunSummary[],
@@ -67,6 +68,7 @@ describe('PlanillasPage', () => {
               id: 'c1',
               legalName: 'Comercial Las Brisas, S.A.',
               payFrequency: 'quincenal',
+              archivedAt,
             }),
             can: (p: string) => permissions.includes(p),
           },
@@ -235,5 +237,17 @@ describe('PlanillasPage', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(text(query(el, '.pt-empty-title'))).toBe('Aún no hay planillas');
+  });
+
+  it('offers no new run in an archived company (FR-EMP-13)', async () => {
+    archivedAt = '2026-12-20T10:00:00Z';
+    try {
+      const { el } = await open([]);
+      expect(text(el)).toContain('Aún no hay planillas');
+      expect(el.textContent).not.toContain('Nueva planilla');
+      expect(el.textContent).not.toContain('Crear la primera planilla');
+    } finally {
+      archivedAt = null;
+    }
   });
 });

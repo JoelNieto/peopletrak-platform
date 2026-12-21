@@ -1,6 +1,7 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SessionStore } from '../core/session.store';
+import { CompanyLogo } from '../ui/company-logo';
 import { Icon } from '../ui/icon';
 import { SettingsNav } from './settings-nav';
 
@@ -9,7 +10,7 @@ const FREQUENCY = { quincenal: 'Quincenal', mensual: 'Mensual' };
 /** «Empresas»: the organization's companies, each with its settings (FR-EMP-06). */
 @Component({
   selector: 'pt-empresas',
-  imports: [RouterLink, Icon, SettingsNav],
+  imports: [RouterLink, Icon, SettingsNav, CompanyLogo],
   template: `
     <pt-settings-nav />
     <header class="page-header">
@@ -25,7 +26,7 @@ const FREQUENCY = { quincenal: 'Quincenal', mensual: 'Mensual' };
       >
     </header>
 
-    @let list = session.companies();
+    @let list = sorted();
     @if (list === null) {
       <p class="pt-hint" aria-busy="true">Cargando empresas…</p>
     } @else {
@@ -45,11 +46,17 @@ const FREQUENCY = { quincenal: 'Quincenal', mensual: 'Mensual' };
           </thead>
           <tbody>
             @for (c of list; track c.id) {
-              <tr>
+              <tr [class.archived]="!!c.archivedAt">
                 <td>
-                  <a [routerLink]="['/configuracion/empresas', c.id]">{{
-                    c.legalName
-                  }}</a>
+                  <span class="name">
+                    <pt-company-logo [company]="c" [size]="28" />
+                    <a [routerLink]="['/configuracion/empresas', c.id]">{{
+                      c.legalName
+                    }}</a>
+                    @if (c.archivedAt) {
+                      <span class="pt-badge">Archivada</span>
+                    }
+                  </span>
                 </td>
                 <td class="pt-code">{{ c.ruc }} DV {{ c.dv }}</td>
                 <td class="pt-code">{{ c.cssEmployerNumber }}</td>
@@ -82,11 +89,29 @@ const FREQUENCY = { quincenal: 'Quincenal', mensual: 'Mensual' };
       color: var(--ink);
       font: var(--text-body-strong);
     }
+    .name {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-3);
+    }
+    tr.archived td,
+    tr.archived td a {
+      color: var(--ink-muted);
+    }
   `,
 })
 export class EmpresasPage {
   protected readonly session = inject(SessionStore);
   protected readonly frequency = FREQUENCY;
+  /** Archived companies last (#28). */
+  protected readonly sorted = computed(() => {
+    const list = this.session.companies();
+    return list
+      ? [...list].sort(
+          (a, b) => Number(!!a.archivedAt) - Number(!!b.archivedAt),
+        )
+      : null;
+  });
 
   constructor() {
     // The list may have changed since the session loaded it.
