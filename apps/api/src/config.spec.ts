@@ -69,4 +69,27 @@ describe('loadConfig', () => {
       }),
     ).toThrow(/MAILPIT_URL/);
   });
+
+  it('reads the S3 storage settings, with R2 defaults (#27)', () => {
+    const off = loadConfig({ ...valid });
+    expect(off.S3_BUCKET).toBeUndefined();
+    expect(off.S3_REGION).toBe('auto');
+    expect(off.S3_FORCE_PATH_STYLE).toBe(false);
+    const on = loadConfig({
+      ...valid,
+      S3_ENDPOINT: 'http://localhost:8334',
+      S3_BUCKET: 'peopletrak-files',
+      S3_ACCESS_KEY_ID: 'peopletrak',
+      S3_SECRET_ACCESS_KEY: 'secret',
+      S3_FORCE_PATH_STYLE: 'true',
+    });
+    expect(on.S3_FORCE_PATH_STYLE).toBe(true);
+    expect(on.S3_BUCKET).toBe('peopletrak-files');
+  });
+
+  it('requires the endpoint and keys when S3_BUCKET is set', () => {
+    expect(() =>
+      loadConfig({ ...valid, S3_BUCKET: 'peopletrak-files' }),
+    ).toThrow(/S3_BUCKET: needs S3_ENDPOINT/);
+  });
 });

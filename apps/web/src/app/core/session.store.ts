@@ -9,6 +9,7 @@ import type {
   Membership,
 } from './api.types';
 import { AUTH_CLIENT } from './auth.client';
+import { CompanyLogos } from './company-logos';
 import { TokenStore } from './token.store';
 
 const ACTIVE_COMPANY_KEY = 'pt.activeCompany';
@@ -32,6 +33,7 @@ export class UserFacingError extends Error {
  */
 @Injectable({ providedIn: 'root' })
 export class SessionStore {
+  private readonly logos = inject(CompanyLogos);
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AUTH_CLIENT);
   private readonly tokens = inject(TokenStore);
@@ -174,6 +176,7 @@ export class SessionStore {
     this.tokens.set(null);
     this._me.set(null);
     this._companies.set(null);
+    this.logos.clear();
   }
 
   // ── Companies ───────────────────────────────────────────────────────────

@@ -5,6 +5,7 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   signal,
 } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
@@ -20,12 +21,20 @@ import {
   EmpresaFields,
 } from '../empresa/empresa-fields';
 import { Icon } from '../ui/icon';
+import { EmpresaLogo } from './empresa-logo';
 import { SettingsNav } from './settings-nav';
 
-/** One company's settings: its data, contact and ACH account (FR-EMP-06..08). */
+/** One company's settings: logo, data, contact and ACH account (FR-EMP-06..08, 12). */
 @Component({
   selector: 'pt-empresa',
-  imports: [ReactiveFormsModule, RouterLink, Icon, SettingsNav, EmpresaFields],
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    Icon,
+    SettingsNav,
+    EmpresaFields,
+    EmpresaLogo,
+  ],
   template: `
     <pt-settings-nav />
     <nav aria-label="Ruta" class="breadcrumb">
@@ -60,6 +69,14 @@ import { SettingsNav } from './settings-nav';
           <p class="pt-alert-text">{{ n }}</p>
         </div>
       }
+
+      <pt-empresa-logo
+        [companyId]="c.id"
+        [companyName]="c.legalName"
+        [version]="logoVersion()"
+        [uploads]="c.logoUploads"
+        (changed)="logoChanged($event)"
+      />
 
       <form
         class="pt-card pt-form form-card"
@@ -114,6 +131,10 @@ import { SettingsNav } from './settings-nav';
     header .pt-page-subtitle {
       margin-bottom: 0;
     }
+    /* The page's gap already separates it from the logo card. */
+    .form-card {
+      margin-top: 0;
+    }
   `,
 })
 export class EmpresaPage {
@@ -148,16 +169,24 @@ export class EmpresaPage {
     return own && !ACTIVITIES.includes(own) ? [...ACTIVITIES, own] : ACTIVITIES;
   });
 
+  /** Follows the company, and a logo change without reloading the form. */
+  protected readonly logoVersion = linkedSignal(
+    () => this.company()?.logoVersion ?? null,
+  );
+  private readonly logoNotice = signal<string | null>(null);
+
   protected readonly busy = signal(false);
   protected readonly saved = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly fieldErrors = signal<Record<string, string>>({});
   protected readonly notice = computed(() =>
-    this.saved()
-      ? 'Guardamos los cambios.'
-      : this.creada()
-        ? 'Creamos la empresa. Ya puedes agregar sus colaboradores.'
-        : null,
+    this.logoNotice()
+      ? this.logoNotice()
+      : this.saved()
+        ? 'Guardamos los cambios.'
+        : this.creada()
+          ? 'Creamos la empresa. Ya puedes agregar sus colaboradores.'
+          : null,
   );
 
   constructor() {
@@ -197,8 +226,20 @@ export class EmpresaPage {
     }
   }
 
+  /** The logo saves on its own: the rest of the form keeps what was typed. */
+  protected logoChanged(c: CompanyDetail) {
+    this.saved.set(false);
+    this.logoNotice.set(
+      c.logoVersion ? 'Guardamos el logo.' : 'Quitamos el logo.',
+    );
+    this.logoVersion.set(c.logoVersion);
+    // The sidebar's company selector shows it too.
+    void this.session.loadCompanies(true).catch(() => undefined);
+  }
+
   protected async save() {
     this.busy.set(true);
+    this.logoNotice.set(null);
     this.saved.set(false);
     this.error.set(null);
     this.fieldErrors.set({});

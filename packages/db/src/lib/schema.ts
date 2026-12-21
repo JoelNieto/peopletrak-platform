@@ -130,7 +130,8 @@ export const companies = pgTable(
     bankAccountEncrypted: text('bank_account_encrypted'),
     bankAccountLast4: text('bank_account_last4'),
     hasSeveranceFund: boolean('has_severance_fund').notNull().default(false),
-    logoUrl: text('logo_url'),
+    /** Object key of the logo in file storage (#27); the API serves it. */
+    logoKey: text('logo_key'),
     /** Contact data printed on payslips. */
     address: text('address'),
     phone: text('phone'),

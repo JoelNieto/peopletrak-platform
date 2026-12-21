@@ -1,4 +1,9 @@
 import { query } from '../../testing/dom';
+import { provideHttpClient } from '@angular/common/http';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
@@ -6,7 +11,8 @@ import type { Company, Me, Membership } from '../core/api.types';
 import { SessionStore } from '../core/session.store';
 import { Shell } from './shell';
 
-const co = (id: string, legalName: string) => ({ id, legalName }) as Company;
+const co = (id: string, legalName: string, logoVersion: string | null = null) =>
+  ({ id, legalName, ruc: `RUC-${id}`, logoVersion }) as Company;
 
 describe('Shell', () => {
   const companies = signal<Company[] | null>([]);
@@ -51,6 +57,8 @@ describe('Shell', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
         { provide: SessionStore, useValue: session },
       ],
     });
@@ -65,28 +73,101 @@ describe('Shell', () => {
     expect(session.loadCompanies).toHaveBeenCalled();
   });
 
-  it('shows the company selector with the active company selected', async () => {
-    const { el } = await open({
-      list: [co('a', 'Comercial Brisas'), co('b', 'Servicios Sol')],
-    });
-    const options = el.querySelectorAll<HTMLOptionElement>(
-      '#empresa-activa option',
+  const text = (e: Element | null) =>
+    e?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+  /** jsdom has no popover: the browser fires «toggle» when it opens. */
+  const toggle = (el: HTMLElement, newState: 'open' | 'closed') =>
+    query(el, '#empresas').dispatchEvent(
+      Object.assign(new Event('toggle'), { newState }),
     );
-    expect([...options].map((o) => o.textContent?.trim())).toEqual([
-      'Comercial Brisas',
-      'Servicios Sol',
+
+  it('shows the active company, with its logo, as the popover trigger', async () => {
+    globalThis.URL.createObjectURL = vi.fn(() => 'blob:brisas');
+    const { fixture, el } = await open({
+      list: [co('a', 'Comercial Brisas, S.A.', 'v1'), co('b', 'Servicios Sol')],
+    });
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/v1/companies/a/logo?v=v1')
+      .flush(new Blob([new Uint8Array([1])]));
+    fixture.detectChanges();
+    const trigger = query<HTMLButtonElement>(el, '#empresa-activa');
+    expect(text(query(trigger, '.company-name'))).toBe(
+      'Comercial Brisas, S.A.',
+    );
+    expect(trigger.getAttribute('popovertarget')).toBe('empresas');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(query(trigger, 'img').getAttribute('src')).toBe('blob:brisas');
+    // Without a logo, the initials.
+    const options = [...el.querySelectorAll('.company-option')];
+    expect(options.map((o) => text(o))).toEqual([
+      // jsdom joins adjacent elements' text without spaces.
+      'Comercial Brisas, S.A.RUC RUC-a',
+      'SSServicios SolRUC RUC-b',
     ]);
-    expect(options[0].selected).toBe(true);
+    expect(options[0].getAttribute('aria-current')).toBe('true');
+    expect(options[1].getAttribute('aria-current')).toBeNull();
   });
 
-  it('remembers the choice through the session store when changed', async () => {
+  it('focuses the active company on open and moves with the arrows', async () => {
+    const { fixture, el } = await open({
+      list: [co('a', 'Brisas'), co('b', 'Sol'), co('c', 'Mar')],
+    });
+    activeCompany.set(co('b', 'Sol'));
+    fixture.detectChanges();
+    toggle(el, 'open');
+    fixture.detectChanges();
+    expect(query(el, '#empresa-activa').getAttribute('aria-expanded')).toBe(
+      'true',
+    );
+    const name = () =>
+      text(
+        document.activeElement?.querySelector('.company-option-name') ?? null,
+      );
+    expect(name()).toBe('Sol');
+    const key = (k: string) =>
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: k, bubbles: true }),
+      );
+    key('ArrowDown');
+    expect(name()).toBe('Mar');
+    key('ArrowDown');
+    expect(name()).toBe('Brisas');
+    key('ArrowUp');
+    expect(name()).toBe('Mar');
+    key('Home');
+    expect(name()).toBe('Brisas');
+    key('End');
+    expect(name()).toBe('Mar');
+    key('Tab');
+    expect(name()).toBe('Mar');
+
+    toggle(el, 'closed');
+    fixture.detectChanges();
+    expect(query(el, '#empresa-activa').getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+  });
+
+  it('switches company from the popover, closes it and returns focus', async () => {
     const { el } = await open({
+      perms: ['empresas.gestionar'],
       list: [co('a', 'Comercial Brisas'), co('b', 'Servicios Sol')],
     });
-    const select = query<HTMLSelectElement>(el, '#empresa-activa');
-    select.value = 'b';
-    select.dispatchEvent(new Event('change'));
+    const picker = query<HTMLElement>(el, '#empresas');
+    picker.hidePopover = vi.fn();
+    query<HTMLButtonElement>(el, '.company-option:not([aria-current])').click();
     expect(session.selectCompany).toHaveBeenCalledWith('b');
+    expect(picker.hidePopover).toHaveBeenCalled();
+    expect(document.activeElement?.id).toBe('empresa-activa');
+
+    const manage = query<HTMLAnchorElement>(el, '.company-picker-manage');
+    expect(text(manage)).toBe('Administrar empresas');
+    expect(manage.getAttribute('href')).toBe('/configuracion/empresas');
+  });
+
+  it('offers to manage companies only to who can', async () => {
+    const { el } = await open({ list: [co('a', 'Brisas')] });
+    expect(el.querySelector('.company-picker-manage')).toBeNull();
   });
 
   it('invites to configure a company when there are none', async () => {

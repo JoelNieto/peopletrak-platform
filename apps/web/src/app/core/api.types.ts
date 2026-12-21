@@ -35,6 +35,8 @@ export interface Company {
   riskRate: string;
   /** Days before the pay date when overtime closes (FR-CIC-14). */
   cutoffDays: number;
+  /** Changes with each new logo; null without one (FR-EMP-12). */
+  logoVersion: string | null;
 }
 
 /** One company for its settings page; the account comes masked. */
@@ -51,6 +53,8 @@ export interface CompanyDetail extends Company {
   /** Any run fixes the pay frequency. */
   payrollRunCount: number;
   approvedRunCount: number;
+  /** False when the server has no file storage configured. */
+  logoUploads: boolean;
   createdAt: string;
   updatedAt: string;
 }

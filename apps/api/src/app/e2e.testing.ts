@@ -12,6 +12,7 @@ import type { App } from 'supertest/types';
 import { ConfigModule } from './config.module';
 import { configureApp } from './bootstrap';
 import type { AppConfig } from '../config';
+import { MemoryObjectStorage, OBJECT_STORAGE } from '../storage/object-storage';
 
 export const MIGRATIONS = resolve(
   import.meta.dirname,
@@ -45,13 +46,16 @@ export interface E2eApp {
   http: App;
   /** Superuser connection to the suite's database, for fixtures. */
   adminUrl: string;
+  /** The in-memory file storage, null with `storage: false`. */
+  storage: MemoryObjectStorage | null;
 }
 
 /** Boots the API on a fresh `<TEST_DATABASE_URL db>_<suffix>` database. */
 export async function startE2eApp(
   baseUrl: string,
   suffix: string,
-  opts: { legalTables?: boolean } = {},
+  /** `storage: false` runs without file storage, as a server without S3_BUCKET. */
+  opts: { legalTables?: boolean; storage?: boolean } = {},
 ): Promise<E2eApp> {
   const test = await prepareTestDatabase(baseUrl, {
     database: `${new URL(baseUrl).pathname.slice(1)}_${suffix}`,
@@ -74,18 +78,23 @@ export async function startE2eApp(
     PEOPLETRAK_DATA_KEY: randomBytes(32).toString('base64'),
     PORT: 0,
     AUTH_RATE_LIMIT: false,
+    S3_REGION: 'auto',
+    S3_FORCE_PATH_STYLE: false,
   };
+  const storage = opts.storage === false ? null : new MemoryObjectStorage();
   const { AppModule } = await import('./app.module');
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideModule(ConfigModule)
     .useModule(ConfigModule.withConfig(config))
+    .overrideProvider(OBJECT_STORAGE)
+    .useValue(storage)
     .compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>({
     bodyParser: false,
   });
   configureApp(app);
   await app.init();
-  return { app, http: app.getHttpServer(), adminUrl: test.adminUrl };
+  return { app, http: app.getHttpServer(), adminUrl: test.adminUrl, storage };
 }
 
 /** Signs up and returns the bearer token. */

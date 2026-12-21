@@ -1,0 +1,11 @@
+{
+  "identities": [
+    {
+      "name": "peopletrak",
+      "credentials": [
+        { "accessKey": "peopletrak", "secretKey": "peopletrak-dev-secret" }
+      ],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

@@ -31,6 +31,7 @@ import {
   PayrollRunsController,
 } from '../payroll/payroll-runs.controller';
 import { PayrollRunsService } from '../payroll/payroll-runs.service';
+import { OBJECT_STORAGE, storageFromConfig } from '../storage/object-storage';
 import { ConfigModule } from './config.module';
 
 @Module({
@@ -56,6 +57,11 @@ import { ConfigModule } from './config.module';
       inject: [APP_CONFIG],
       useFactory: (config: AppConfig) =>
         new FieldCrypto(config.PEOPLETRAK_DATA_KEY),
+    },
+    {
+      provide: OBJECT_STORAGE,
+      inject: [APP_CONFIG],
+      useFactory: storageFromConfig,
     },
     AuditService,
     CompaniesService,

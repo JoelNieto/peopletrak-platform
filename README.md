@@ -80,6 +80,17 @@ docker compose up -d   # Mailpit en http://localhost:8026 (SMTP en 1026)
 # apps/api/.env: MAILPIT_URL=http://localhost:8026
 ```
 
+### Archivos en desarrollo
+
+Los archivos (por ahora, el logo de cada empresa) van a un bucket compatible con
+S3: **Cloudflare R2** en producción y **SeaweedFS** en desarrollo, que levanta
+`docker compose` junto con el bucket `peopletrak-files`. Copia las variables
+`S3_*` de `apps/api/.env.example`; sin `S3_BUCKET`, la subida queda apagada.
+
+```bash
+docker compose up -d   # SeaweedFS (S3) en http://localhost:8334
+```
+
 ### Base de datos
 
 Las migraciones crean los roles `peopletrak_app` (sin `BYPASSRLS`) y

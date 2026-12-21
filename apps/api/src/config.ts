@@ -29,6 +29,19 @@ const schema = z
     EMAIL_REPLY_TO: z.string().optional(),
     /** Development only: Mailpit (docker compose) catches email when Resend is not set. */
     MAILPIT_URL: z.string().url().optional(),
+    /**
+     * S3-compatible file storage (company logos, #27): Cloudflare R2 in
+     * production, SeaweedFS (docker compose) in development. Without a bucket,
+     * uploads are off.
+     */
+    S3_ENDPOINT: z.string().url().optional(),
+    /** R2 takes «auto»; SeaweedFS takes any region. */
+    S3_REGION: z.string().default('auto'),
+    S3_BUCKET: z.string().optional(),
+    S3_ACCESS_KEY_ID: z.string().optional(),
+    S3_SECRET_ACCESS_KEY: z.string().optional(),
+    /** SeaweedFS needs path-style URLs; R2 works either way. */
+    S3_FORCE_PATH_STYLE: z.stringbool().default(false),
     NODE_ENV: z.string().optional(),
   })
   .refine((c) => !c.RESEND_API_KEY || c.EMAIL_FROM, {
@@ -38,7 +51,17 @@ const schema = z
   .refine((c) => !c.MAILPIT_URL || c.NODE_ENV !== 'production', {
     path: ['MAILPIT_URL'],
     message: 'not allowed in production',
-  });
+  })
+  .refine(
+    (c) =>
+      !c.S3_BUCKET ||
+      (c.S3_ENDPOINT && c.S3_ACCESS_KEY_ID && c.S3_SECRET_ACCESS_KEY),
+    {
+      path: ['S3_BUCKET'],
+      message:
+        'needs S3_ENDPOINT, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY too',
+    },
+  );
 
 export type AppConfig = z.infer<typeof schema>;
 

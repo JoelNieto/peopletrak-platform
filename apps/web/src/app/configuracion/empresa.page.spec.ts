@@ -32,6 +32,8 @@ function company(over: Partial<CompanyDetail> = {}): CompanyDetail {
     activeEmployeeCount: 1,
     payrollRunCount: 0,
     approvedRunCount: 0,
+    logoVersion: null,
+    logoUploads: true,
     createdAt: '2026-12-01T10:00:00Z',
     updatedAt: '2026-12-01T10:00:00Z',
     ...over,
@@ -216,5 +218,27 @@ describe('EmpresaPage', () => {
     expect(text(query(el, '[role="alert"]'))).toBe(
       'No encontramos esa empresa en tu organización.',
     );
+  });
+
+  it('saves the logo on its own, keeping what was typed in the form (FR-EMP-12)', async () => {
+    const { el, settle, value, type } = await open(company());
+    type('phone', '+507 300-1000');
+    const file = new File([new Uint8Array([0x89, 0x50])], 'logo.png', {
+      type: 'image/png',
+    });
+    const picker = query<HTMLInputElement>(el, 'input[type="file"]');
+    Object.defineProperty(picker, 'files', { value: [file] });
+    picker.dispatchEvent(new Event('change'));
+    const req = ctrl.expectOne(`${URL}/logo`);
+    expect(req.request.method).toBe('POST');
+    req.flush({ data: company({ logoVersion: 'v1' }) });
+    await settle();
+    ctrl
+      .expectOne(`${URL}/logo?v=v1`)
+      .flush(new Blob([new Uint8Array([0x89, 0x50])], { type: 'image/png' }));
+    await settle();
+    expect(text(query(el, '[role="status"]'))).toBe('Guardamos el logo.');
+    expect(value('phone')).toBe('+507 300-1000');
+    expect(button(el, 'Cambiar logo')).toBeTruthy();
   });
 });
