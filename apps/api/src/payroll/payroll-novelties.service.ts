@@ -17,11 +17,13 @@ import { DB } from '../db/db.module';
 import type { NoveltyInput } from './payroll-novelties.schemas';
 import {
   fieldError,
+  noveltyWindow,
   type PayrollStatus,
   reopenIfCalculated,
   runNotFound,
   staffInPeriod,
 } from './payroll-runs.service';
+import { shortDate } from '../common/dates';
 
 type RunRow = typeof payrollRuns.$inferSelect;
 type NoveltyRow = typeof payrollNovelties.$inferSelect;
@@ -62,7 +64,7 @@ export class PayrollNoveltiesService {
   ): Promise<NoveltyChange> {
     return withTenant(this.db, m.organizationId, async (tx) => {
       const run = await this.editableRun(tx, m, runId);
-      await this.assertInPeriod(tx, run, input.employeeId);
+      await this.assertInPeriod(tx, run, input);
       const [novelty] = await tx
         .insert(payrollNovelties)
         .values({
@@ -85,8 +87,7 @@ export class PayrollNoveltiesService {
     return withTenant(this.db, m.organizationId, async (tx) => {
       const run = await this.editableRun(tx, m, runId);
       const before = await this.find(tx, run, noveltyId);
-      if (input.employeeId !== before.employeeId)
-        await this.assertInPeriod(tx, run, input.employeeId);
+      await this.assertInPeriod(tx, run, input);
       const [novelty] = await tx
         .update(payrollNovelties)
         .set({ ...input, updatedAt: new Date() })
@@ -166,12 +167,35 @@ export class PayrollNoveltiesService {
     return novelty;
   }
 
-  private async assertInPeriod(tx: Tx, run: RunRow, employeeId: string) {
+  /**
+   * The employee is in the run's period and, for overtime, the day falls in
+   * the run's window (FR-CIC-14) while the employee worked there.
+   */
+  private async assertInPeriod(tx: Tx, run: RunRow, input: NoveltyInput) {
     const staff = await staffInPeriod(tx, run);
-    if (!staff.some((e) => e.id === employeeId))
+    const employee = staff.find((e) => e.id === input.employeeId);
+    if (!employee)
       throw fieldError(
         'employeeId',
         'Este colaborador no está en la planilla de este período.',
+      );
+    const day = input.workDate;
+    if (!day) return;
+    const window = await noveltyWindow(tx, run);
+    if (day < window.from || day > window.to)
+      throw fieldError(
+        'workDate',
+        `Esta planilla lleva las horas extra del ${shortDate(window.from)} al ${shortDate(window.to)}.`,
+      );
+    if (day < employee.hireDate)
+      throw fieldError(
+        'workDate',
+        `Ingresó el ${shortDate(employee.hireDate)}: elige un día desde esa fecha.`,
+      );
+    if (employee.terminationDate && day > employee.terminationDate)
+      throw fieldError(
+        'workDate',
+        `Salió el ${shortDate(employee.terminationDate)}: elige un día hasta esa fecha.`,
       );
   }
 }

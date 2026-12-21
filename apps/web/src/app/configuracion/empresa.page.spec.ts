@@ -21,6 +21,7 @@ function company(over: Partial<CompanyDetail> = {}): CompanyDetail {
     cssEmployerNumber: '87-654-3210',
     payFrequency: 'quincenal',
     riskRate: '0.98',
+    cutoffDays: 2,
     economicActivity: 'Servicios',
     address: 'Vía España',
     phone: null,
@@ -146,6 +147,7 @@ describe('EmpresaPage', () => {
       legalName: 'Brisas Panamá, S.A.',
       riskRate: '2.10',
       payFrequency: 'quincenal',
+      cutoffDays: '2',
       phone: '',
       bankAccount: '',
     });

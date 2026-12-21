@@ -54,6 +54,7 @@ describe('NuevaEmpresaPage', () => {
       economicActivity: '',
       riskRate: '',
       payFrequency: 'quincenal',
+      cutoffDays: '0',
       address: '',
       phone: '',
       contactEmail: '',

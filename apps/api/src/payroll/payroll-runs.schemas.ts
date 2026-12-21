@@ -7,6 +7,8 @@ const isoDate = (message: string) => z.string().refine(isRealIsoDate, message);
 export const createPayrollRunSchema = z.object({
   periodStart: isoDate('Elige el inicio del período.'),
   payDate: isoDate('Elige la fecha de pago.'),
+  /** Omitted: the company's days before the pay date (FR-CIC-14). */
+  cutoffDate: isoDate('Elige la fecha de corte.').optional(),
 });
 export type CreatePayrollRunInput = z.infer<typeof createPayrollRunSchema>;
 

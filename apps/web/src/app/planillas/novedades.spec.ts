@@ -20,17 +20,20 @@ const OVERTIME: PayrollNovelty = {
   firstName: 'Ana',
   lastName: 'Batista',
   kind: 'horas_extra',
+  workDate: '2026-12-10',
   overtimeKind: 'mixta_nocturna',
   hours: '2.50',
   amount: null,
   description: 'Inventario',
   createdBy: 'u1',
   createdAt: '2026-12-14T13:00:00Z',
+  warning: null,
 };
 const BONUS: PayrollNovelty = {
   ...OVERTIME,
   id: 'n2',
   kind: 'bonificacion',
+  workDate: null,
   overtimeKind: null,
   hours: null,
   amount: '1250.00',
@@ -55,6 +58,7 @@ function run(
     id: 'r1',
     status,
     novelties,
+    noveltyWindow: { from: '2026-12-01', to: '2026-12-12' },
     staff: [
       { id: 'e1', firstName: 'Ana', lastName: 'Batista', position: 'Bodega' },
       { id: 'e2', firstName: 'Luis', lastName: 'Castillo', position: 'Caja' },
@@ -134,13 +138,27 @@ describe('Novedades', () => {
       [...tr.querySelectorAll('td')].slice(0, 3).map(text),
     );
     expect(rows).toEqual([
-      ['Ana Batista', 'Horas extra mixtas nocturnas Inventario', '2.5 h'],
+      [
+        'Ana Batista',
+        'Horas extra mixtas nocturnas 10 dic 2026 · Inventario',
+        '2.5 h',
+      ],
       ['Ana Batista', 'Bonificación Meta de ventas', 'B/. 1,250.00'],
       ['Luis Castillo', 'Descuento Uniforme', '−B/. 25.50'],
     ]);
     expect(button(el, 'Quitar').getAttribute('aria-label')).toBe(
       'Quitar las horas extra de Ana Batista',
     );
+    expect(text(query(el, '.nov-sub'))).toContain(
+      'Lleva las horas extra del 1 dic 2026 al 12 dic 2026 (corte).',
+    );
+    expect(el.querySelector('.limit')).toBeNull();
+  });
+
+  it('warns about overtime above the legal limit, without blocking it (#26)', async () => {
+    const warning = '4 h extra el 10 dic 2026: la ley permite hasta 3 por día.';
+    const { el } = await open(run('borrador', [{ ...OVERTIME, warning }]));
+    expect(text(query(el, '.limit'))).toBe(warning);
   });
 
   it('is read-only in review and after approval (FR-NOV-03)', async () => {
@@ -172,11 +190,15 @@ describe('Novedades', () => {
     button(el, 'Agregar novedad').click();
     await settle();
     expect(dialog.hasAttribute('open')).toBe(true);
+    expect(text(query(el, '#nov-workDate-hint'))).toBe(
+      'Del 1 dic 2026 al corte, el 12 dic 2026. Las posteriores van en la planilla siguiente.',
+    );
     await submit();
     expect(
       [...el.querySelectorAll('pt-field-error')].map((e) => text(e)),
     ).toEqual([
       'Elige el colaborador.',
+      'Indica el día de las horas extra.',
       'Escribe las horas, por ejemplo 2.5.',
       'Describe la novedad.',
     ]);
@@ -185,6 +207,7 @@ describe('Novedades', () => {
     );
 
     await type('#nov-employee', 'e1');
+    await type('#nov-workDate', '11/12/2026');
     await type('#nov-overtime', 'nocturna');
     await type('#nov-hours', '3.5');
     await type('#nov-description', '  Cierre de mes ');
@@ -195,6 +218,7 @@ describe('Novedades', () => {
     expect(req.body).toEqual({
       employeeId: 'e1',
       kind: 'horas_extra',
+      workDate: '2026-12-11',
       overtimeKind: 'nocturna',
       hours: '3.5',
       description: 'Cierre de mes',

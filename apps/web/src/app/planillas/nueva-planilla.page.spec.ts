@@ -27,6 +27,7 @@ describe('NuevaPlanillaPage', () => {
   async function open(
     existing: { periodStart: string; periodEnd: string }[],
     payFrequency = 'quincenal',
+    cutoffDays = 0,
   ) {
     TestBed.configureTestingModule({
       providers: [
@@ -40,6 +41,7 @@ describe('NuevaPlanillaPage', () => {
               id: 'c1',
               legalName: 'Comercial Las Brisas, S.A.',
               payFrequency,
+              cutoffDays,
             }),
           },
         },
@@ -111,12 +113,59 @@ describe('NuevaPlanillaPage', () => {
     expect(req.request.body).toEqual({
       periodStart: '2026-12-16',
       payDate: '2026-12-31',
+      cutoffDate: '2026-12-31',
     });
     req.flush({ data: { id: 'r9' } });
     await new Promise((r) => setTimeout(r));
     expect(navigate).toHaveBeenCalledWith(['/planillas', 'r9'], {
       queryParams: { creada: 1 },
     });
+  });
+
+  it("cuts off the company's days before the pay date, until someone changes it (FR-CIC-14)", async () => {
+    const { el, select, settle, submit } = await open([], 'quincenal', 3);
+    const cutoff = () => query<HTMLInputElement>(el, '#cutoffDate');
+    expect(cutoff().value).toBe('28/12/2026');
+    expect(query(el, '#cutoffDate-hint').textContent).toContain(
+      'La empresa corta 3 días antes del pago.',
+    );
+    // Moving the period moves the default cut-off with the pay date.
+    select.value = '2026-12-01';
+    select.dispatchEvent(new Event('change'));
+    await settle();
+    expect(cutoff().value).toBe('12/12/2026');
+
+    // A cut-off typed by hand stays when the pay date moves.
+    cutoff().value = '10/12/2026';
+    cutoff().dispatchEvent(new Event('input'));
+    await settle();
+    const pay = query<HTMLInputElement>(el, '#payDate');
+    pay.value = '14/12/2026';
+    pay.dispatchEvent(new Event('input'));
+    await settle();
+    expect(cutoff().value).toBe('10/12/2026');
+    await submit();
+    const req = ctrl.expectOne((r) => r.url === URL && r.method === 'POST');
+    expect(req.request.body).toEqual({
+      periodStart: '2026-12-01',
+      payDate: '2026-12-14',
+      cutoffDate: '2026-12-10',
+    });
+    req.flush(
+      {
+        code: 'VALIDATION_FAILED',
+        message: 'Revisa los datos marcados.',
+        fields: {
+          cutoffDate: 'El corte no puede ser después de la fecha de pago.',
+        },
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await new Promise((r) => setTimeout(r));
+    await settle();
+    expect(query(el, '#cutoffDate-error').textContent?.trim()).toBe(
+      'El corte no puede ser después de la fecha de pago.',
+    );
   });
 
   it('shows the API answer when the period already exists', async () => {

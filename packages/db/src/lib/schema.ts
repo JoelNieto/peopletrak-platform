@@ -19,6 +19,7 @@ import {
   integer,
   jsonb,
   numeric,
+  smallint,
   pgEnum,
   pgTable,
   text,
@@ -118,6 +119,8 @@ export const companies = pgTable(
     economicActivity: text('economic_activity'),
     /** Riesgos profesionales rate assigned by the CSS, in percent. */
     riskRate: numeric('risk_rate', { precision: 5, scale: 2 }).notNull(),
+    /** Days before the pay date when novedades close (FR-CIC-14, #24); 0 = the period end. */
+    cutoffDays: smallint('cutoff_days').notNull().default(0),
     payFrequency: payFrequency('pay_frequency').notNull(),
     /** Source account of the ACH file (FRD-08): bank, type and encrypted number. */
     bankCode: text('bank_code'),
@@ -278,6 +281,11 @@ export const payrollRuns = pgTable(
     periodStart: date('period_start').notNull(),
     periodEnd: date('period_end').notNull(),
     payDate: date('pay_date').notNull(),
+    /**
+     * Last day whose overtime enters this run (FR-CIC-14): later days go to
+     * the next run. Between the period start and end.
+     */
+    cutoffDate: date('cutoff_date').notNull(),
     status: payrollStatus('status').notNull().default('borrador'),
     /** Legal table versions used, so the run can be recalculated to the cent. */
     tableVersions: jsonb('table_versions'),
@@ -355,6 +363,8 @@ export const payrollNovelties = pgTable(
       .notNull()
       .references(() => employees.id),
     kind: noveltyKind('kind').notNull(),
+    /** Only for horas_extra: the day worked (#26). */
+    workDate: date('work_date'),
     /** Only for horas_extra. */
     overtimeKind: overtimeKind('overtime_kind'),
     hours: numeric('hours', { precision: 6, scale: 2 }),
@@ -369,8 +379,8 @@ export const payrollNovelties = pgTable(
     index('payroll_novelties_run_idx').on(t.payrollRunId, t.employeeId),
     check(
       'payroll_novelties_shape',
-      sql`(kind = 'horas_extra' AND overtime_kind IS NOT NULL AND hours > 0 AND amount IS NULL)
-        OR (kind <> 'horas_extra' AND overtime_kind IS NULL AND hours IS NULL AND amount > 0)`,
+      sql`(kind = 'horas_extra' AND work_date IS NOT NULL AND overtime_kind IS NOT NULL AND hours > 0 AND amount IS NULL)
+        OR (kind <> 'horas_extra' AND work_date IS NULL AND overtime_kind IS NULL AND hours IS NULL AND amount > 0)`,
     ),
   ],
 );

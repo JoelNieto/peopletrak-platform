@@ -14,6 +14,7 @@ export function companyForm(fb: NonNullableFormBuilder) {
     economicActivity: [''],
     riskRate: [''],
     payFrequency: ['quincenal'],
+    cutoffDays: ['0'],
     address: [''],
     phone: [''],
     contactEmail: [''],
@@ -213,6 +214,31 @@ export const ACTIVITIES = [
               >
             }
           </fieldset>
+          <div class="pt-field">
+            <label class="pt-label" for="cutoffDays"
+              >Corte de horas extra (días antes del pago)</label
+            >
+            <input
+              id="cutoffDays"
+              class="pt-input pt-num"
+              formControlName="cutoffDays"
+              inputmode="numeric"
+              maxlength="2"
+              [attr.aria-invalid]="!!err('cutoffDays')"
+              [attr.aria-describedby]="
+                err('cutoffDays') ? 'cutoffDays-error' : 'cutoff-hint'
+              "
+            />
+            @if (err('cutoffDays'); as m) {
+              <pt-field-error id="cutoffDays-error" [message]="m" />
+            } @else {
+              <span class="pt-hint" id="cutoff-hint"
+                >Las horas extra posteriores al corte pasan a la planilla
+                siguiente. Con 0, el corte es el día de pago. Cada planilla
+                puede cambiarlo al crearla.</span
+              >
+            }
+          </div>
         </div>
       </fieldset>
 

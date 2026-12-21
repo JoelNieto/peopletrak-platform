@@ -179,6 +179,7 @@ export class EmpresaPage {
       economicActivity: c.economicActivity ?? '',
       riskRate: c.riskRate,
       payFrequency: c.payFrequency,
+      cutoffDays: String(c.cutoffDays),
       address: c.address ?? '',
       phone: c.phone ?? '',
       contactEmail: c.contactEmail ?? '',

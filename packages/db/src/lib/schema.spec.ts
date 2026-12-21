@@ -56,6 +56,6 @@ describe('schema', () => {
       .filter((c) => !c.notNull)
       .map((c) => c.name)
       .sort();
-    expect(nullable).toEqual(['amount', 'hours', 'overtime_kind']);
+    expect(nullable).toEqual(['amount', 'hours', 'overtime_kind', 'work_date']);
   });
 });

@@ -91,6 +91,9 @@ const timeFmt = new Intl.DateTimeFormat('es-PA', {
           <p class="pt-page-subtitle">
             Período <span class="pt-num">{{ range() }}</span> · pago
             <span class="pt-num">{{ fmtDate(r.payDate) }}</span>
+            @if (r.cutoffDate !== r.periodEnd) {
+              · corte <span class="pt-num">{{ fmtDate(r.cutoffDate) }}</span>
+            }
             @if (lastStep(); as s) {
               · {{ s }}
             }

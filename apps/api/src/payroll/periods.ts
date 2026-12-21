@@ -86,3 +86,25 @@ export function salarySpans(
   });
   return spans;
 }
+
+/**
+ * Default cut-off of a run (FR-CIC-14): `cutoffDays` before the pay date,
+ * kept inside the period. With 0 days and payment on the period end, the
+ * cut-off is the period end.
+ */
+export function defaultCutoff(
+  period: Period,
+  payDate: string,
+  cutoffDays: number,
+): string {
+  const day = addDays(payDate, -cutoffDays);
+  if (day < period.start) return period.start;
+  if (day > period.end) return period.end;
+  return day;
+}
+
+/** Monday of the week of `iso`: the legal weekly overtime limit counts Monday to Sunday. */
+export function weekStart(iso: string): string {
+  const weekday = (new Date(`${iso}T00:00:00Z`).getUTCDay() + 6) % 7;
+  return addDays(iso, -weekday);
+}

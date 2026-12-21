@@ -32,6 +32,7 @@ function snapshot(n: NoveltyRow) {
     payrollRunId: n.payrollRunId,
     employeeId: n.employeeId,
     kind: n.kind,
+    workDate: n.workDate,
     overtimeKind: n.overtimeKind,
     hours: n.hours,
     amount: n.amount,

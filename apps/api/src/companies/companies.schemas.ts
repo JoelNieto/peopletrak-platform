@@ -37,6 +37,13 @@ const companyFields = z.object({
     .regex(/^\d{1,2}(\.\d{1,2})?$/, 'Escribe el porcentaje, por ejemplo 0.98.')
     .refine((v) => Number(v) <= 10, 'La tasa no puede pasar de 10%.'),
   payFrequency: z.enum(['quincenal', 'mensual']),
+  /** Days before the pay date when novedades close (FR-CIC-14). */
+  cutoffDays: z.coerce
+    .number('Escribe los días, de 0 a 15.')
+    .int('Escribe los días, de 0 a 15.')
+    .min(0, 'Escribe los días, de 0 a 15.')
+    .max(15, 'Escribe los días, de 0 a 15.')
+    .default(0),
   address: optionalText(240),
   phone: optionalText(40),
   contactEmail: z

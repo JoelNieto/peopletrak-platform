@@ -22,6 +22,15 @@ import {
 
 const base = process.env['TEST_DATABASE_URL'];
 
+const COMPANY = {
+  legalName: 'Ferretería El Puerto, S.A.',
+  ruc: '155600001-2-2018',
+  dv: '12',
+  cssEmployerNumber: '87-000-1111',
+  riskRate: '0.98',
+  payFrequency: 'quincenal',
+};
+
 describe.skipIf(!base)('payroll novelties (e2e)', () => {
   let e2e: E2eApp;
   let http: App;
@@ -47,14 +56,7 @@ describe.skipIf(!base)('payroll novelties (e2e)', () => {
     const company = await request(http)
       .post('/api/v1/companies')
       .set(admin)
-      .send({
-        legalName: 'Ferretería El Puerto, S.A.',
-        ruc: '155600001-2-2018',
-        dv: '12',
-        cssEmployerNumber: '87-000-1111',
-        riskRate: '0.98',
-        payFrequency: 'quincenal',
-      })
+      .send(COMPANY)
       .expect(201);
     companyId = company.body.data.id;
 
@@ -125,6 +127,7 @@ describe.skipIf(!base)('payroll novelties (e2e)', () => {
       description: ' ',
     }).expect(400);
     expect(res.body.fields).toEqual({
+      workDate: 'Indica el día de las horas extra.',
       overtimeKind: 'Elige el tipo de horas extra.',
       hours: 'Escribe las horas, por ejemplo 2.5.',
       description: 'Describe la novedad.',
@@ -156,9 +159,23 @@ describe.skipIf(!base)('payroll novelties (e2e)', () => {
   });
 
   it('records overtime, bonuses and deductions with a description (FR-NOV-01)', async () => {
+    // The first run of the company takes overtime from its period start.
+    const before = await send('post', path(), rrhh, {
+      employeeId: ana,
+      kind: 'horas_extra',
+      workDate: '2026-11-15',
+      overtimeKind: 'diurna',
+      hours: '2',
+      description: 'Inventario',
+    }).expect(400);
+    expect(before.body.fields.workDate).toBe(
+      'Esta planilla lleva las horas extra del 16 nov 2026 al 30 nov 2026.',
+    );
+
     const overtime = await send('post', path(), rrhh, {
       employeeId: ana,
       kind: 'horas_extra',
+      workDate: '2026-11-20',
       overtimeKind: 'diurna',
       hours: '8',
       // Fields of other kinds are dropped.
@@ -167,6 +184,7 @@ describe.skipIf(!base)('payroll novelties (e2e)', () => {
     }).expect(201);
     expect(overtime.body.data).toMatchObject({
       kind: 'horas_extra',
+      workDate: '2026-11-20',
       overtimeKind: 'diurna',
       hours: '8.00',
       amount: null,
@@ -205,6 +223,13 @@ describe.skipIf(!base)('payroll novelties (e2e)', () => {
     expect(d.staff.map((e: { firstName: string }) => e.firstName)).toEqual([
       'Ana',
     ]);
+    expect(d.cutoffDate).toBe('2026-11-30');
+    expect(d.noveltyWindow).toEqual({ from: '2026-11-16', to: '2026-11-30' });
+    // Above the legal limit it is still recorded and paid, with a warning.
+    expect(d.novelties[0].warning).toBe(
+      '8 h extra el 20 nov 2026: la ley permite hasta 3 por día.',
+    );
+    expect(d.novelties[1].warning).toBeNull();
   });
 
   it('calculates them into the payslip with their formula and table', async () => {
@@ -219,7 +244,7 @@ describe.skipIf(!base)('payroll novelties (e2e)', () => {
         weeklyHours: 48,
         hours: '8',
         kind: 'diurna',
-        date: '2026-11-30',
+        date: '2026-11-20',
       },
       PANAMA_TABLES,
     );
@@ -250,7 +275,7 @@ describe.skipIf(!base)('payroll novelties (e2e)', () => {
     expect(byCode['HE_DIURNA']).toMatchObject({
       label: 'Horas extra diurnas',
       amount: '62.50',
-      formula: `${he.formula} · Inventario de fin de mes`,
+      formula: `${he.formula} · 20 nov 2026 · Inventario de fin de mes`,
       tableVersion: 'Horas extra 2026',
     });
     expect(byCode['BONIFICACION']).toMatchObject({
@@ -263,6 +288,10 @@ describe.skipIf(!base)('payroll novelties (e2e)', () => {
       amount: '25.50',
     });
     expect(d.tableVersions.overtime).toBe('Horas extra 2026');
+    expect(line.alerts).toContainEqual({
+      code: 'OVERTIME_DAILY_LIMIT',
+      message: '8 h extra el 20 nov 2026: la ley permite hasta 3 por día.',
+    });
   });
 
   it('sends a calculated run back to draft when a novedad changes (FR-CIC-05)', async () => {
@@ -391,5 +420,86 @@ describe.skipIf(!base)('payroll novelties (e2e)', () => {
     } finally {
       await db.pool.end();
     }
+  });
+
+  it('moves overtime after the cut-off to the next run (FR-CIC-14)', async () => {
+    const tooFar = await request(http)
+      .patch(`/api/v1/companies/${companyId}`)
+      .set(admin)
+      .send({ ...COMPANY, cutoffDays: 16 })
+      .expect(400);
+    expect(tooFar.body.fields.cutoffDays).toBe('Escribe los días, de 0 a 15.');
+    await request(http)
+      .patch(`/api/v1/companies/${companyId}`)
+      .set(admin)
+      .send({ ...COMPANY, cutoffDays: 3 })
+      .expect(200);
+    const runs = `/api/v1/companies/${companyId}/payroll-runs`;
+    const first = await request(http)
+      .post(runs)
+      .set(rrhh)
+      .send({ periodStart: '2026-12-01', payDate: '2026-12-15' })
+      .expect(201);
+    expect(first.body.data.cutoffDate).toBe('2026-12-12');
+    const dec1 = `/api/v1/payroll-runs/${first.body.data.id}/novelties`;
+    const overtime = (workDate: string, hours: string) => ({
+      employeeId: ana,
+      kind: 'horas_extra',
+      workDate,
+      overtimeKind: 'diurna',
+      hours,
+      description: 'Cierre',
+    });
+
+    const late = await send(
+      'post',
+      dec1,
+      rrhh,
+      overtime('2026-12-13', '2'),
+    ).expect(400);
+    expect(late.body.fields.workDate).toBe(
+      'Esta planilla lleva las horas extra del 1 dic 2026 al 12 dic 2026.',
+    );
+    for (const day of ['2026-12-10', '2026-12-11', '2026-12-12'])
+      await send(
+        'post',
+        dec1,
+        rrhh,
+        overtime(day, day.endsWith('12') ? '2' : '3'),
+      ).expect(201);
+
+    // A cut-off outside the period is refused.
+    const wrong = await request(http)
+      .post(runs)
+      .set(rrhh)
+      .send({
+        periodStart: '2026-12-16',
+        payDate: '2026-12-31',
+        cutoffDate: '2026-12-10',
+      })
+      .expect(400);
+    expect(wrong.body.fields.cutoffDate).toBe(
+      'El corte debe estar dentro del período, del 16 dic 2026 al 31 dic 2026.',
+    );
+    const second = await request(http)
+      .post(runs)
+      .set(rrhh)
+      .send({ periodStart: '2026-12-16', payDate: '2026-12-31' })
+      .expect(201);
+    const id = second.body.data.id;
+    // The days after the first cut-off belong to the second run.
+    await send(
+      'post',
+      `/api/v1/payroll-runs/${id}/novelties`,
+      rrhh,
+      overtime('2026-12-13', '3'),
+    ).expect(201);
+    const d = (await request(http).get(`/api/v1/payroll-runs/${id}`).set(rrhh))
+      .body.data;
+    expect(d.noveltyWindow).toEqual({ from: '2026-12-13', to: '2026-12-28' });
+    // 3 + 3 + 2 in the first run and 3 in this one: 11 h in the week of 7 dic.
+    expect(d.novelties[0].warning).toBe(
+      '11 h extra en la semana del 7 dic 2026: la ley permite hasta 9.',
+    );
   });
 });

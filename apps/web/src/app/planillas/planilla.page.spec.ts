@@ -103,6 +103,7 @@ function run(
     periodStart: '2026-12-01',
     periodEnd: '2026-12-15',
     payDate: '2026-12-15',
+    cutoffDate: '2026-12-15',
     status,
     employeeCount: calculated ? 2 : 0,
     totals: calculated
@@ -138,6 +139,7 @@ function run(
     lines: calculated ? [MARIA, JORGE] : [],
     people: { u1: 'Ana Rodríguez', u2: 'Joel Nieto' },
     novelties: [],
+    noveltyWindow: { from: '2026-12-01', to: '2026-12-15' },
     staff: [
       {
         id: 'e1',
@@ -422,12 +424,14 @@ describe('PlanillaPage', () => {
       firstName: 'María',
       lastName: 'González',
       kind: 'bonificacion' as const,
+      workDate: null,
       overtimeKind: null,
       hours: null,
       amount: '100.00',
       description: 'Meta',
       createdBy: 'u1',
       createdAt: '2026-12-14T13:00:00Z',
+      warning: null,
     };
     const draft = await open(run('borrador'));
     expect(draft.el.querySelector('pt-novedades')).toBeTruthy();
@@ -466,6 +470,7 @@ describe('PlanillaPage', () => {
     select.value = 'e1';
     select.dispatchEvent(new Event('change'));
     for (const [id, value] of [
+      ['#nov-workDate', '10/12/2026'],
       ['#nov-hours', '2'],
       ['#nov-description', 'Cierre'],
     ]) {
