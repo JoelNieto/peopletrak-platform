@@ -502,4 +502,41 @@ describe.skipIf(!base)('payroll novelties (e2e)', () => {
       '11 h extra en la semana del 7 dic 2026: la ley permite hasta 9.',
     );
   });
+
+  it('keeps an exempt bonus out of CSS and Seguro Educativo, not out of ISR (#25)', async () => {
+    const created = await request(http)
+      .post(`/api/v1/companies/${companyId}/payroll-runs`)
+      .set(rrhh)
+      .send({ periodStart: '2027-01-01', payDate: '2027-01-15' })
+      .expect(201);
+    const id = created.body.data.id;
+    await send('post', `/api/v1/payroll-runs/${id}/novelties`, rrhh, {
+      employeeId: ana,
+      kind: 'bonificacion_exenta',
+      amount: '200',
+      description: 'Regalo de fin de año',
+    }).expect(201);
+    await send('post', `/api/v1/payroll-runs/${id}/calculate`, rrhh).expect(
+      200,
+    );
+    const d = (await request(http).get(`/api/v1/payroll-runs/${id}`).set(rrhh))
+      .body.data;
+    const line = d.lines.find(
+      (l: { employeeId: string }) => l.employeeId === ana,
+    );
+    const byCode = Object.fromEntries(
+      line.result.lines.map((l: { code: string }) => [l.code, l]),
+    );
+    expect(byCode['BONIFICACION_EXENTA']).toMatchObject({
+      label: 'Bonificación exenta: Regalo de fin de año',
+      amount: '200.00',
+      formula:
+        'Monto registrado en las novedades · sin CSS ni Seguro Educativo; paga ISR',
+    });
+    // Gross includes it; the CSS and SE bases do not.
+    expect(line.gross).toBe('850.00'); // 650.00 + 200.00
+    expect(byCode['CSS'].base).toBe('650.00');
+    expect(byCode['SE'].base).toBe('650.00');
+    expect(byCode['ISR'].formula).toContain('marginal sobre 200.00');
+  });
 });

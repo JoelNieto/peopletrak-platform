@@ -11,9 +11,10 @@ const decimal = /^\d{1,9}(\.\d{1,2})?$/;
 export const noveltySchema = z
   .object({
     employeeId: z.uuid('Elige el colaborador.'),
-    kind: z.enum(['horas_extra', 'bonificacion', 'descuento'], {
-      error: 'Elige el tipo de novedad.',
-    }),
+    kind: z.enum(
+      ['horas_extra', 'bonificacion', 'bonificacion_exenta', 'descuento'],
+      { error: 'Elige el tipo de novedad.' },
+    ),
     /** Day the overtime was worked (#26). */
     workDate: z.string().trim().optional(),
     overtimeKind: z

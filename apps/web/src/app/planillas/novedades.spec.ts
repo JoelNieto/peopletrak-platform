@@ -265,6 +265,55 @@ describe('Novedades', () => {
     expect(changed).toEqual([]);
   });
 
+  it('adds an exempt bonus, warning that it pays no CSS (#25)', async () => {
+    const { el, settle, type, pick, submit, answer, changed } = await open(
+      run('borrador', []),
+    );
+    button(el, 'Agregar novedad').click();
+    await settle();
+    await pick('Bonificación exenta');
+    const amount = query(el, '#nov-amount');
+    expect(amount.getAttribute('aria-describedby')).toBe('nov-exempt-hint');
+    expect(text(query(el, '#nov-exempt-hint'))).toBe(
+      'No paga CSS ni Seguro Educativo, sí ISR. Úsala solo para bonificaciones que tu asesor confirmó que no son salario para la CSS.',
+    );
+    await pick('Bonificación');
+    expect(el.querySelector('#nov-exempt-hint')).toBeNull();
+
+    await pick('Bonificación exenta');
+    await type('#nov-employee', 'e1');
+    await type('#nov-amount', '200');
+    await type('#nov-description', 'Regalo de fin de año');
+    await submit();
+    const req = await answer('POST', BASE, {
+      data: { id: 'n9', reopened: false, runStatus: 'borrador' },
+    });
+    expect(req.body).toEqual({
+      employeeId: 'e1',
+      kind: 'bonificacion_exenta',
+      amount: '200',
+      description: 'Regalo de fin de año',
+    });
+    expect(changed).toEqual(['Agregamos la novedad.']);
+  });
+
+  it('lists an exempt bonus by its kind', async () => {
+    const { el } = await open(
+      run('borrador', [
+        { ...BONUS, kind: 'bonificacion_exenta', description: 'Regalo' },
+      ]),
+    );
+    const cells = [...el.querySelectorAll('tbody td')].slice(0, 3).map(text);
+    expect(cells).toEqual([
+      'Ana Batista',
+      'Bonificación exenta Regalo',
+      'B/. 1,250.00',
+    ]);
+    expect(button(el, 'Quitar').getAttribute('aria-label')).toBe(
+      'Quitar la bonificación exenta de Ana Batista',
+    );
+  });
+
   it('edits a novedad of a calculated run, warning that it goes back to draft (FR-CIC-05)', async () => {
     const { el, dialog, settle, type, submit, answer, changed } = await open(
       run('calculada'),

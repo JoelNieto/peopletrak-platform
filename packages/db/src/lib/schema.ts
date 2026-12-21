@@ -70,6 +70,8 @@ export const noveltyKind = pgEnum('novelty_kind', [
   'horas_extra',
   'bonificacion',
   'descuento',
+  /** Not salary for the CSS: no CSS or Seguro Educativo, still ISR (#25). */
+  'bonificacion_exenta',
 ]);
 export const overtimeKind = pgEnum('overtime_kind', [
   'diurna',
@@ -368,7 +370,7 @@ export const payrollNovelties = pgTable(
     /** Only for horas_extra. */
     overtimeKind: overtimeKind('overtime_kind'),
     hours: numeric('hours', { precision: 6, scale: 2 }),
-    /** Only for bonificacion and descuento. */
+    /** Only for bonuses and descuento. */
     amount: money('amount'),
     description: text('description').notNull(),
     createdBy: text('created_by').notNull(),
