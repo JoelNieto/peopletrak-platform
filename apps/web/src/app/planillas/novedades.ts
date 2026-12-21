@@ -21,6 +21,8 @@ import type {
   PayrollRunDetail,
 } from '../core/api.types';
 import { toUserFacing } from '../core/session.store';
+import { shortDate } from '../core/dates';
+import { DateField } from '../ui/date-field';
 import { FieldError } from '../ui/field-error';
 import { Icon } from '../ui/icon';
 
@@ -38,6 +40,7 @@ const DECIMAL = /^\d{1,9}(\.\d{1,2})?$/;
 const FIELDS = [
   'employeeId',
   'kind',
+  'workDate',
   'overtimeKind',
   'hours',
   'amount',
@@ -59,7 +62,7 @@ const hoursFmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
  */
 @Component({
   selector: 'pt-novedades',
-  imports: [ReactiveFormsModule, Icon, FieldError],
+  imports: [ReactiveFormsModule, Icon, FieldError, DateField],
   template: `
     @let r = run();
     <section class="pt-card" aria-labelledby="nov-title">
@@ -69,7 +72,9 @@ const hoursFmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
           <p class="nov-sub">
             @if (editable()) {
               Horas extra, bonificaciones y descuentos del período. Entran en la
-              planilla al calcularla.
+              planilla al calcularla. Lleva las horas extra del
+              {{ shortDate(r.noveltyWindow.from) }} al
+              {{ shortDate(r.noveltyWindow.to) }} (corte).
             } @else if (r.status === 'en_revision') {
               Para cambiarlas, quien aprueba tiene que devolver la planilla a
               borrador.
@@ -116,7 +121,16 @@ const hoursFmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
                   <td>{{ n.firstName }} {{ n.lastName }}</td>
                   <td>
                     {{ kindLabel(n) }}
-                    <span class="pt-cell-sub">{{ n.description }}</span>
+                    <span class="pt-cell-sub">{{
+                      n.workDate
+                        ? shortDate(n.workDate) + ' · ' + n.description
+                        : n.description
+                    }}</span>
+                    @if (n.warning; as w) {
+                      <span class="pt-cell-sub limit"
+                        ><pt-icon name="warning" />{{ w }}</span
+                      >
+                    }
                   </td>
                   <td class="pt-col-num" [class.minus]="n.kind === 'descuento'">
                     {{ quantity(n) }}
@@ -247,6 +261,24 @@ const hoursFmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
           </fieldset>
 
           @if (form.controls.kind.value === 'horas_extra') {
+            <div class="pt-field">
+              <label class="pt-label pt-required" for="nov-workDate">Día</label>
+              <pt-date-field
+                inputId="nov-workDate"
+                label="Día de las horas extra"
+                formControlName="workDate"
+                [min]="run().noveltyWindow.from"
+                [max]="run().noveltyWindow.to"
+                [error]="err('workDate')"
+                [hint]="
+                  'Del ' +
+                  shortDate(run().noveltyWindow.from) +
+                  ' al corte, el ' +
+                  shortDate(run().noveltyWindow.to) +
+                  '. Las posteriores van en la planilla siguiente.'
+                "
+              />
+            </div>
             <div class="pair">
               <div class="pt-field">
                 <label class="pt-label pt-required" for="nov-overtime"
@@ -291,7 +323,7 @@ const hoursFmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
                   <pt-field-error id="nov-hours-error" [message]="m" />
                 } @else {
                   <span class="pt-hint" id="nov-hours-hint"
-                    >El recargo sale de la tabla de horas extra vigente.</span
+                    >De ese día. El recargo sale de la tabla vigente.</span
                   >
                 }
               </div>
@@ -432,6 +464,16 @@ const hoursFmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
       box-sizing: border-box;
       min-width: 0;
     }
+    .limit {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--space-1);
+      color: var(--ink);
+    }
+    .limit pt-icon {
+      color: var(--warning);
+      flex: none;
+    }
     .warn {
       display: flex;
       gap: var(--space-2);
@@ -473,6 +515,8 @@ export class Novedades {
   ];
   protected readonly kindNames = KIND_LABEL;
 
+  protected readonly shortDate = shortDate;
+
   protected readonly editable = computed(() => {
     const s = this.run().status;
     return this.canEdit() && (s === 'borrador' || s === 'calculada');
@@ -481,6 +525,7 @@ export class Novedades {
   protected readonly form = new FormGroup({
     employeeId: new FormControl('', { nonNullable: true }),
     kind: new FormControl<NoveltyKind>('horas_extra', { nonNullable: true }),
+    workDate: new FormControl('', { nonNullable: true }),
     overtimeKind: new FormControl<OvertimeKind>('diurna', {
       nonNullable: true,
     }),
@@ -534,6 +579,7 @@ export class Novedades {
         n?.employeeId ??
         (this.run().staff.length === 1 ? this.run().staff[0].id : ''),
       kind: n?.kind ?? 'horas_extra',
+      workDate: n?.workDate ?? '',
       overtimeKind: n?.overtimeKind ?? 'diurna',
       hours: n?.hours ? String(Number(n.hours)) : '',
       amount: n?.amount ?? '',
@@ -563,10 +609,17 @@ export class Novedades {
       kind: v.kind,
       description: v.description.trim(),
       ...(v.kind === 'horas_extra'
-        ? { overtimeKind: v.overtimeKind, hours: v.hours.trim() }
+        ? {
+            workDate: v.workDate,
+            overtimeKind: v.overtimeKind,
+            hours: v.hours.trim(),
+          }
         : { amount: v.amount.trim().replace(/,/g, '') }),
     };
     const problems = validate(body);
+    const dateProblem = this.form.controls.workDate.errors?.['date'];
+    if (v.kind === 'horas_extra' && dateProblem)
+      problems.workDate = dateProblem;
     if (Object.keys(problems).length) {
       this.showErrors(problems);
       return;
@@ -635,6 +688,7 @@ export class Novedades {
     const id: Record<Field, string> = {
       employeeId: 'nov-employee',
       kind: 'nov-employee',
+      workDate: 'nov-workDate',
       overtimeKind: 'nov-overtime',
       hours: 'nov-hours',
       amount: 'nov-amount',
@@ -650,6 +704,7 @@ function validate(b: NoveltyInput): Partial<Record<Field, string>> {
   const out: Partial<Record<Field, string>> = {};
   if (!b.employeeId) out.employeeId = 'Elige el colaborador.';
   if (b.kind === 'horas_extra') {
+    if (!b.workDate) out.workDate = 'Indica el día de las horas extra.';
     if (!b.hours || !DECIMAL.test(b.hours) || Number(b.hours) <= 0)
       out.hours = 'Escribe las horas, por ejemplo 2.5.';
   } else if (!b.amount || !DECIMAL.test(b.amount) || Number(b.amount) <= 0) {

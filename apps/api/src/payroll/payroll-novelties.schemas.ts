@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isRealIsoDate } from '../employees/employees.schemas';
 
 /** Up to 2 decimals, e.g. `125.50`; hours like `2.5`. */
 const decimal = /^\d{1,9}(\.\d{1,2})?$/;
@@ -13,6 +14,8 @@ export const noveltySchema = z
     kind: z.enum(['horas_extra', 'bonificacion', 'descuento'], {
       error: 'Elige el tipo de novedad.',
     }),
+    /** Day the overtime was worked (#26). */
+    workDate: z.string().trim().optional(),
     overtimeKind: z
       .enum(['diurna', 'nocturna', 'mixta_nocturna'], {
         error: 'Elige el tipo de horas extra.',
@@ -28,6 +31,12 @@ export const noveltySchema = z
   })
   .superRefine((v, ctx) => {
     if (v.kind === 'horas_extra') {
+      if (!v.workDate || !isRealIsoDate(v.workDate))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['workDate'],
+          message: 'Indica el día de las horas extra.',
+        });
       if (!v.overtimeKind)
         ctx.addIssue({
           code: 'custom',
@@ -40,11 +49,11 @@ export const noveltySchema = z
           path: ['hours'],
           message: 'Escribe las horas, por ejemplo 2.5.',
         });
-      else if (Number(v.hours) > 999)
+      else if (Number(v.hours) > 24)
         ctx.addIssue({
           code: 'custom',
           path: ['hours'],
-          message: 'Usa 999 horas o menos.',
+          message: 'Son las horas de un día: usa 24 o menos.',
         });
     } else if (!v.amount || !decimal.test(v.amount) || Number(v.amount) <= 0) {
       ctx.addIssue({
@@ -66,6 +75,7 @@ export const noveltySchema = z
       ? {
           employeeId: v.employeeId,
           kind: v.kind,
+          workDate: v.workDate ?? null,
           overtimeKind: v.overtimeKind ?? null,
           hours: v.hours ?? null,
           amount: null,
@@ -74,6 +84,7 @@ export const noveltySchema = z
       : {
           employeeId: v.employeeId,
           kind: v.kind,
+          workDate: null,
           overtimeKind: null,
           hours: null,
           amount: v.amount ?? null,

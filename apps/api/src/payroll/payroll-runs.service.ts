@@ -58,7 +58,13 @@ import type {
   MarkPaidInput,
   ReturnPayrollRunInput,
 } from './payroll-runs.schemas';
-import { periodStartingOn, salarySpans } from './periods';
+import {
+  defaultCutoff,
+  periodStartingOn,
+  salarySpans,
+  weekStart,
+} from './periods';
+import { addDays, shortDate } from '../common/dates';
 
 type RunRow = typeof payrollRuns.$inferSelect;
 export type PayrollStatus = RunRow['status'];
@@ -78,6 +84,8 @@ export interface PayrollRunSummary {
   periodStart: string;
   periodEnd: string;
   payDate: string;
+  /** Last day whose overtime enters this run (FR-CIC-14). */
+  cutoffDate: string;
   status: PayrollStatus;
   employeeCount: number;
   totals: PayrollRunTotals;
@@ -97,7 +105,13 @@ export interface PayrollRunSummary {
 }
 
 /** Alerts after calculating: the engine's plus the ones only the API can see. */
-export type RunAlert = PayAlert | { code: 'NO_BANK_ACCOUNT'; message: string };
+export type RunAlert =
+  | PayAlert
+  | {
+      code:
+        'NO_BANK_ACCOUNT' | 'OVERTIME_DAILY_LIMIT' | 'OVERTIME_WEEKLY_LIMIT';
+      message: string;
+    };
 
 export interface PayrollRunLine {
   employeeId: string;
@@ -124,12 +138,16 @@ export interface PayrollNovelty {
   firstName: string;
   lastName: string;
   kind: NoveltyRow['kind'];
+  /** Day of the overtime (#26); null for bonuses and deductions. */
+  workDate: string | null;
   overtimeKind: NoveltyRow['overtimeKind'];
   hours: string | null;
   amount: string | null;
   description: string;
   createdBy: string;
   createdAt: Date;
+  /** Overtime above the legal daily or weekly limit; it is still paid. */
+  warning: string | null;
 }
 
 export interface PayrollRunDetail extends PayrollRunSummary {
@@ -140,6 +158,8 @@ export interface PayrollRunDetail extends PayrollRunSummary {
   people: Record<string, string>;
   /** Overtime, bonuses and manual deductions recorded for this run (FR-NOV-01). */
   novelties: PayrollNovelty[];
+  /** Days whose overtime enters this run: after the previous run's cut-off, up to this one's. */
+  noveltyWindow: { from: string; to: string };
   /** Employees in the period: the ones a novedad can be recorded for. */
   staff: {
     id: string;
@@ -189,6 +209,7 @@ function toSummary(row: {
     periodStart: r.periodStart,
     periodEnd: r.periodEnd,
     payDate: r.payDate,
+    cutoffDate: r.cutoffDate,
     status: r.status,
     employeeCount: row.employeeCount,
     totals: {
@@ -267,6 +288,111 @@ export function staffInPeriod(tx: Tx, run: RunRow) {
     .orderBy(asc(employees.lastName), asc(employees.firstName));
 }
 
+/**
+ * Days whose overtime enters the run (FR-CIC-14): from the day after the
+ * previous run's cut-off (or the period start, for the company's first run)
+ * to this run's cut-off. Days after the cut-off go to the next run.
+ */
+export async function noveltyWindow(
+  tx: Tx,
+  run: RunRow,
+): Promise<{ from: string; to: string }> {
+  const [previous] = await tx
+    .select({ cutoffDate: payrollRuns.cutoffDate })
+    .from(payrollRuns)
+    .where(
+      and(
+        eq(payrollRuns.companyId, run.companyId),
+        eq(payrollRuns.kind, run.kind),
+        lt(payrollRuns.periodEnd, run.periodStart),
+      ),
+    )
+    .orderBy(desc(payrollRuns.periodStart))
+    .limit(1);
+  return {
+    from: previous ? addDays(previous.cutoffDate, 1) : run.periodStart,
+    to: run.cutoffDate,
+  };
+}
+
+const DAILY_OVERTIME_LIMIT = 3;
+const WEEKLY_OVERTIME_LIMIT = 9;
+const hoursText = (n: number) => String(Math.round(n * 100) / 100);
+
+/**
+ * Overtime above the legal limits (#26): more than 3 hours in a day or 9 in a
+ * week (Monday to Sunday), counting every run of the employee. They are
+ * warnings, not errors: hours worked are always paid.
+ */
+export async function overtimeLimits(
+  tx: Tx,
+  novelties: NoveltyRow[],
+): Promise<{
+  alerts: Map<string, RunAlert[]>;
+  warning: (n: NoveltyRow) => string | null;
+}> {
+  const own = novelties.filter((n) => n.kind === 'horas_extra' && n.workDate);
+  const alerts = new Map<string, RunAlert[]>();
+  if (own.length === 0) return { alerts, warning: () => null };
+  const mondays = own.map((n) => weekStart(n.workDate as string)).sort();
+  const all = await tx
+    .select({
+      employeeId: payrollNovelties.employeeId,
+      workDate: payrollNovelties.workDate,
+      hours: payrollNovelties.hours,
+    })
+    .from(payrollNovelties)
+    .where(
+      and(
+        eq(payrollNovelties.kind, 'horas_extra'),
+        inArray(payrollNovelties.employeeId, [
+          ...new Set(own.map((n) => n.employeeId)),
+        ]),
+        gte(payrollNovelties.workDate, mondays[0]),
+        lte(payrollNovelties.workDate, addDays(mondays[mondays.length - 1], 6)),
+      ),
+    );
+  const day = new Map<string, number>();
+  const week = new Map<string, number>();
+  const add = (map: Map<string, number>, key: string, hours: number) =>
+    map.set(key, (map.get(key) ?? 0) + hours);
+  for (const n of all) {
+    const date = n.workDate as string;
+    add(day, `${n.employeeId}|${date}`, Number(n.hours));
+    add(week, `${n.employeeId}|${weekStart(date)}`, Number(n.hours));
+  }
+  const dailyMessage = (n: NoveltyRow) => {
+    const total = day.get(`${n.employeeId}|${n.workDate}`) ?? 0;
+    return total > DAILY_OVERTIME_LIMIT
+      ? `${hoursText(total)} h extra el ${shortDate(n.workDate as string)}: la ley permite hasta ${DAILY_OVERTIME_LIMIT} por día.`
+      : null;
+  };
+  const weeklyMessage = (n: NoveltyRow) => {
+    const monday = weekStart(n.workDate as string);
+    const total = week.get(`${n.employeeId}|${monday}`) ?? 0;
+    return total > WEEKLY_OVERTIME_LIMIT
+      ? `${hoursText(total)} h extra en la semana del ${shortDate(monday)}: la ley permite hasta ${WEEKLY_OVERTIME_LIMIT}.`
+      : null;
+  };
+  for (const n of own) {
+    const list = alerts.get(n.employeeId) ?? [];
+    const daily = dailyMessage(n);
+    const weekly = weeklyMessage(n);
+    if (daily && !list.some((a) => a.message === daily))
+      list.push({ code: 'OVERTIME_DAILY_LIMIT', message: daily });
+    if (weekly && !list.some((a) => a.message === weekly))
+      list.push({ code: 'OVERTIME_WEEKLY_LIMIT', message: weekly });
+    if (list.length) alerts.set(n.employeeId, list);
+  }
+  return {
+    alerts,
+    warning: (n) =>
+      n.kind === 'horas_extra' && n.workDate
+        ? (dailyMessage(n) ?? weeklyMessage(n))
+        : null,
+  };
+}
+
 /** Calculated values a draft does not have: lines, table versions, who calculated. */
 const UNCALCULATED = {
   status: 'borrador',
@@ -341,7 +467,10 @@ export class PayrollRunsService {
       return await withTenant(this.db, m.organizationId, async (tx) => {
         await assertCompanyAccess(tx, m, companyId);
         const [company] = await tx
-          .select({ payFrequency: companies.payFrequency })
+          .select({
+            payFrequency: companies.payFrequency,
+            cutoffDays: companies.cutoffDays,
+          })
           .from(companies)
           .where(eq(companies.id, companyId));
         const period = periodStartingOn(
@@ -362,6 +491,21 @@ export class PayrollRunsService {
             'La fecha de pago no puede ser anterior al período.',
           );
         }
+        const cutoffDate =
+          input.cutoffDate ??
+          defaultCutoff(period, input.payDate, company.cutoffDays);
+        if (cutoffDate < period.start || cutoffDate > period.end) {
+          throw fieldError(
+            'cutoffDate',
+            `El corte debe estar dentro del período, del ${shortDate(period.start)} al ${shortDate(period.end)}.`,
+          );
+        }
+        if (cutoffDate > input.payDate) {
+          throw fieldError(
+            'cutoffDate',
+            'El corte no puede ser después de la fecha de pago.',
+          );
+        }
         const [run] = await tx
           .insert(payrollRuns)
           .values({
@@ -372,6 +516,7 @@ export class PayrollRunsService {
             periodStart: period.start,
             periodEnd: period.end,
             payDate: input.payDate,
+            cutoffDate,
             createdBy: userId,
           })
           .returning();
@@ -444,6 +589,25 @@ export class PayrollRunsService {
         previousLines.map((l) => [l.employeeId, l.net]),
       );
 
+      const novelties = await tx
+        .select({
+          novelty: payrollNovelties,
+          firstName: employees.firstName,
+          lastName: employees.lastName,
+        })
+        .from(payrollNovelties)
+        .innerJoin(employees, eq(employees.id, payrollNovelties.employeeId))
+        .where(eq(payrollNovelties.payrollRunId, run.id))
+        .orderBy(
+          asc(employees.lastName),
+          asc(employees.firstName),
+          asc(payrollNovelties.createdAt),
+        );
+      const overtime = await overtimeLimits(
+        tx,
+        novelties.map((n) => n.novelty),
+      );
+
       const lines = rows.map(({ line, hasBankAccount, ...employee }) => {
         const result = line.result as PayslipResult;
         const alerts: RunAlert[] = [...result.alerts];
@@ -454,6 +618,7 @@ export class PayrollRunsService {
               'Falta la cuenta bancaria: no se podrá incluir en el archivo ACH.',
           });
         }
+        alerts.push(...(overtime.alerts.get(line.employeeId) ?? []));
         const prev = previousNet.get(line.employeeId) ?? null;
         return {
           employeeId: line.employeeId,
@@ -492,20 +657,6 @@ export class PayrollRunsService {
             )
         : [];
 
-      const novelties = await tx
-        .select({
-          novelty: payrollNovelties,
-          firstName: employees.firstName,
-          lastName: employees.lastName,
-        })
-        .from(payrollNovelties)
-        .innerJoin(employees, eq(employees.id, payrollNovelties.employeeId))
-        .where(eq(payrollNovelties.payrollRunId, run.id))
-        .orderBy(
-          asc(employees.lastName),
-          asc(employees.firstName),
-          asc(payrollNovelties.createdAt),
-        );
       const staff = await staffInPeriod(tx, run);
 
       return {
@@ -520,13 +671,16 @@ export class PayrollRunsService {
           firstName,
           lastName,
           kind: n.kind,
+          workDate: n.workDate,
           overtimeKind: n.overtimeKind,
           hours: n.hours,
           amount: n.amount,
           description: n.description,
           createdBy: n.createdBy,
           createdAt: n.createdAt,
+          warning: overtime.warning(n),
         })),
+        noveltyWindow: await noveltyWindow(tx, run),
         staff: staff.map(({ id, firstName, lastName, position }) => ({
           id,
           firstName,
@@ -600,6 +754,17 @@ export class PayrollRunsService {
         .where(eq(payrollNovelties.payrollRunId, run.id))
         .orderBy(asc(payrollNovelties.createdAt));
       const inPeriod = new Set(staff.map((e) => e.id));
+      const window = await noveltyWindow(tx, run);
+      const outside = novelties.find(
+        (n) =>
+          n.workDate && (n.workDate < window.from || n.workDate > window.to),
+      );
+      if (outside) {
+        throw new ConflictException({
+          code: 'NOVELTY_OUTSIDE_CUTOFF',
+          message: `Hay horas extra del ${shortDate(outside.workDate as string)}, fuera de esta planilla: entran las del ${shortDate(window.from)} al ${shortDate(window.to)}. Corrígelas antes de calcular.`,
+        });
+      }
       if (novelties.some((n) => !inPeriod.has(n.employeeId))) {
         throw new ConflictException({
           code: 'NOVELTY_OUTSIDE_PERIOD',
@@ -628,9 +793,10 @@ export class PayrollRunsService {
                 history,
               ),
               ...noveltyLines(own, {
-                monthlySalary,
+                salaryOn: (date) =>
+                  [...history].reverse().find((h) => h.validFrom <= date)
+                    ?.monthlySalary ?? history[0].monthlySalary,
                 weeklyHours: e.weeklyHours,
-                date: run.periodEnd,
                 tables,
               }),
               employerRiskRate: company.riskRate,
@@ -796,16 +962,15 @@ export class PayrollRunsService {
 const NOVELTY_LABEL = { bonificacion: 'Bonificación', descuento: 'Descuento' };
 
 /**
- * One employee's novedades as payslip lines: overtime priced with the
- * overtime table valid on the period end, bonuses as taxable earnings
- * (provisional, #25), and manual deductions.
+ * One employee's novedades as payslip lines: overtime priced on the day it
+ * was worked (#26), with the salary and the overtime table in force that day;
+ * bonuses as taxable earnings (provisional, #25), and manual deductions.
  */
 function noveltyLines(
   novelties: NoveltyRow[],
   ctx: {
-    monthlySalary: string;
+    salaryOn: (date: string) => string;
     weeklyHours: number;
-    date: string;
     tables: LegalTables;
   },
 ): { extraEarnings: ExtraEarning[]; otherDeductions: OtherDeduction[] } {
@@ -813,20 +978,21 @@ function noveltyLines(
   const otherDeductions: OtherDeduction[] = [];
   for (const n of novelties) {
     if (n.kind === 'horas_extra') {
+      const date = n.workDate as string;
       const he = overtimeEarning(
         {
-          monthlySalary: ctx.monthlySalary,
+          monthlySalary: ctx.salaryOn(date),
           weeklyHours: ctx.weeklyHours,
           // «6 h», not «6.00 h», in the formula.
           hours: String(Number(n.hours)),
           kind: n.overtimeKind as NonNullable<NoveltyRow['overtimeKind']>,
-          date: ctx.date,
+          date,
         },
         ctx.tables,
       );
       extraEarnings.push({
         ...he,
-        formula: `${he.formula} · ${n.description}`,
+        formula: `${he.formula} · ${shortDate(date)} · ${n.description}`,
       });
     } else if (n.kind === 'bonificacion') {
       extraEarnings.push({

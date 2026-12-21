@@ -205,6 +205,7 @@ describe.skipIf(!url)('database (PostgreSQL)', () => {
             periodStart: '2026-12-01',
             periodEnd: '2026-12-15',
             payDate: '2026-12-15',
+            cutoffDate: '2026-12-15',
           })
           .returning();
         const result = calculateRegularPayslip(
@@ -297,6 +298,7 @@ describe.skipIf(!url)('database (PostgreSQL)', () => {
               periodStart: '2026-12-16',
               periodEnd: '2026-12-31',
               payDate: '2026-12-31',
+              cutoffDate: '2026-12-31',
             })
             .returning();
           await tx

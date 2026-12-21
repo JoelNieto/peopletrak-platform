@@ -32,6 +32,8 @@ export interface CompanySummary {
   cssEmployerNumber: string;
   payFrequency: 'quincenal' | 'mensual';
   riskRate: string;
+  /** Days before the pay date when novedades close (FR-CIC-14). */
+  cutoffDays: number;
 }
 
 /** One company for its settings page; the bank account always masked. */
@@ -61,6 +63,7 @@ const summaryColumns = {
   cssEmployerNumber: companies.cssEmployerNumber,
   payFrequency: companies.payFrequency,
   riskRate: companies.riskRate,
+  cutoffDays: companies.cutoffDays,
 };
 
 @Injectable()
@@ -227,6 +230,7 @@ export class CompaniesService {
       cssEmployerNumber: c.cssEmployerNumber,
       payFrequency: c.payFrequency,
       riskRate: c.riskRate,
+      cutoffDays: c.cutoffDays,
       economicActivity: c.economicActivity,
       address: c.address,
       phone: c.phone,

@@ -15,7 +15,7 @@ import type {
   PayrollRunListMeta,
   PayrollRunSummary,
 } from '../core/api.types';
-import { todayInPanama } from '../core/dates';
+import { addDays, clampDate, todayInPanama } from '../core/dates';
 import { fmtDate } from '../core/format';
 import {
   type Period,
@@ -112,6 +112,20 @@ const AHEAD = 3;
             [error]="err('payDate')"
           />
         </div>
+        <div class="pt-field">
+          <label class="pt-label pt-required" for="cutoffDate"
+            >Fecha de corte</label
+          >
+          <pt-date-field
+            inputId="cutoffDate"
+            label="Fecha de corte"
+            formControlName="cutoffDate"
+            [min]="selected()?.start ?? null"
+            [max]="cutoffMax()"
+            [error]="err('cutoffDate')"
+            [hint]="cutoffHint()"
+          />
+        </div>
       </div>
 
       <div class="pt-form-actions">
@@ -201,8 +215,25 @@ export class NuevaPlanillaPage {
   protected readonly form = inject(NonNullableFormBuilder).group({
     periodStart: [''],
     payDate: [''],
+    cutoffDate: [''],
   });
   private readonly periodStart = signal('');
+  private readonly payDate = signal('');
+  /** The cut-off follows the company's default until someone changes it. */
+  private lastDefaultCutoff = '';
+  protected readonly cutoffMax = computed(() => {
+    const end = this.selected()?.end ?? null;
+    const pay = this.payDate();
+    return end && pay && pay < end ? pay : end;
+  });
+  protected readonly cutoffHint = computed(() => {
+    const days = this.company()?.cutoffDays ?? 0;
+    return `Las horas extra hasta este día entran en esta planilla; las siguientes, en la próxima. ${
+      days === 0
+        ? 'La empresa corta el día de pago, o el fin del período si se paga después.'
+        : `La empresa corta ${days === 1 ? '1 día' : `${days} días`} antes del pago.`
+    }`;
+  });
   protected readonly selected = computed(
     () => this.periods().find((p) => p.start === this.periodStart()) ?? null,
   );
@@ -215,9 +246,19 @@ export class NuevaPlanillaPage {
       untracked(() => {
         if (this.form.controls.periodStart.value) return;
         const s = this.suggested();
-        this.form.setValue({ periodStart: s.start, payDate: s.end });
         this.periodStart.set(s.start);
+        this.payDate.set(s.end);
+        this.lastDefaultCutoff = this.defaultCutoff();
+        this.form.setValue({
+          periodStart: s.start,
+          payDate: s.end,
+          cutoffDate: this.lastDefaultCutoff,
+        });
       });
+    });
+    this.form.controls.payDate.valueChanges.subscribe((pay) => {
+      this.payDate.set(pay);
+      this.followDefaultCutoff();
     });
     // Moving the period moves the pay date with it, to the new period's last day.
     this.form.controls.periodStart.valueChanges.subscribe((start) => {
@@ -228,7 +269,28 @@ export class NuevaPlanillaPage {
       if (next && (!payDate.value || payDate.value === previous?.end)) {
         payDate.setValue(next.end);
       }
+      this.followDefaultCutoff();
     });
+  }
+
+  /** `cutoffDays` before the pay date, inside the period (as the API does). */
+  private defaultCutoff(): string {
+    const period = this.selected();
+    const pay = this.payDate();
+    if (!period || !pay) return '';
+    return clampDate(
+      addDays(pay, -(this.company()?.cutoffDays ?? 0)),
+      period.start,
+      period.end,
+    );
+  }
+
+  private followDefaultCutoff() {
+    const control = this.form.controls.cutoffDate;
+    const next = this.defaultCutoff();
+    if (!control.value || control.value === this.lastDefaultCutoff)
+      control.setValue(next);
+    this.lastDefaultCutoff = next;
   }
 
   protected err(field: string): string | null {
@@ -242,6 +304,9 @@ export class NuevaPlanillaPage {
     const dateProblem = this.form.controls.payDate.errors?.['date'];
     if (dateProblem) errors['payDate'] = dateProblem;
     else if (!v.payDate) errors['payDate'] = 'Elige la fecha de pago.';
+    const cutoffProblem = this.form.controls.cutoffDate.errors?.['date'];
+    if (cutoffProblem) errors['cutoffDate'] = cutoffProblem;
+    else if (!v.cutoffDate) errors['cutoffDate'] = 'Elige la fecha de corte.';
     this.fieldErrors.set(errors);
     if (Object.keys(errors).length) {
       this.error.set('Revisa los datos marcados.');
@@ -255,7 +320,11 @@ export class NuevaPlanillaPage {
       const res = await firstValueFrom(
         this.http.post<Envelope<PayrollRunSummary>>(
           `/api/v1/companies/${company.id}/payroll-runs`,
-          { periodStart: v.periodStart, payDate: v.payDate },
+          {
+            periodStart: v.periodStart,
+            payDate: v.payDate,
+            cutoffDate: v.cutoffDate,
+          },
         ),
       );
       await this.router.navigate(['/planillas', res.data.id], {

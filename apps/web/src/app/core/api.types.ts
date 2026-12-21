@@ -33,6 +33,8 @@ export interface Company {
   cssEmployerNumber: string;
   payFrequency: 'quincenal' | 'mensual';
   riskRate: string;
+  /** Days before the pay date when overtime closes (FR-CIC-14). */
+  cutoffDays: number;
 }
 
 /** One company for its settings page; the account comes masked. */
@@ -215,6 +217,8 @@ export interface PayrollRunSummary {
   periodStart: string;
   periodEnd: string;
   payDate: string;
+  /** Last day whose overtime enters the run (FR-CIC-14). */
+  cutoffDate: string;
   status: PayrollStatus;
   employeeCount: number;
   totals: PayrollRunTotals;
@@ -253,7 +257,12 @@ export interface PayLine {
 
 export interface RunAlert {
   code:
-    'NET_NEGATIVE' | 'BELOW_MINIMUM_WAGE' | 'ZERO_GROSS' | 'NO_BANK_ACCOUNT';
+    | 'NET_NEGATIVE'
+    | 'BELOW_MINIMUM_WAGE'
+    | 'ZERO_GROSS'
+    | 'NO_BANK_ACCOUNT'
+    | 'OVERTIME_DAILY_LIMIT'
+    | 'OVERTIME_WEEKLY_LIMIT';
   message: string;
 }
 
@@ -280,6 +289,8 @@ export interface PayrollRunDetail extends PayrollRunSummary {
   people: Record<string, string>;
   /** Overtime, bonuses and manual deductions of the run (FR-NOV-01). */
   novelties: PayrollNovelty[];
+  /** Days whose overtime enters this run: after the previous cut-off, up to this one. */
+  noveltyWindow: { from: string; to: string };
   /** Employees in the period: the ones a novedad can be recorded for. */
   staff: {
     id: string;
@@ -298,6 +309,8 @@ export interface PayrollNovelty {
   firstName: string;
   lastName: string;
   kind: NoveltyKind;
+  /** Day of the overtime (#26); null for bonuses and deductions. */
+  workDate: string | null;
   overtimeKind: OvertimeKind | null;
   /** Two decimals, e.g. `8.00`; only for horas_extra. */
   hours: string | null;
@@ -306,12 +319,15 @@ export interface PayrollNovelty {
   description: string;
   createdBy: string;
   createdAt: string;
+  /** Overtime above the legal daily or weekly limit; it is still paid. */
+  warning: string | null;
 }
 
 /** Body of POST/PUT …/novelties. */
 export interface NoveltyInput {
   employeeId: string;
   kind: NoveltyKind;
+  workDate?: string;
   overtimeKind?: OvertimeKind;
   hours?: string;
   amount?: string;
