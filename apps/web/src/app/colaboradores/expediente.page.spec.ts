@@ -197,7 +197,7 @@ describe('ExpedientePage', () => {
     TestBed.resetTestingModule();
     page = await loaded(undefined, { salario: '1', reabiertas: '2' });
     expect(query(page.el, '.pt-alert-success').textContent?.trim()).toBe(
-      'Guardamos el cambio de salario. 2 planillas que lo usaban volvieron a borrador para recalcularla.',
+      'Guardamos el cambio de salario. 2 planillas calculadas volvieron a borrador para recalcularlas.',
     );
   });
 

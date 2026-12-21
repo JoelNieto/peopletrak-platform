@@ -60,7 +60,7 @@ describe.skipIf(!base)('employee profile (e2e)', () => {
   };
 
   beforeAll(async () => {
-    e2e = await startE2eApp(base as string, 'profile');
+    e2e = await startE2eApp(base as string, 'profile', { legalTables: true });
     http = e2e.http;
     admin = await onboardAdmin(http, 'admin@profile.test', 'Grupo Perfil');
     const company = (legalName: string, ruc: string) =>
@@ -192,7 +192,7 @@ describe.skipIf(!base)('employee profile (e2e)', () => {
     }
   });
 
-  it('edits the employee, keeping salary, position and hire date (FR-COL-17)', async () => {
+  it('edits the employee, keeping salary and position (FR-COL-17)', async () => {
     const res = await request(http)
       .patch(path(maria))
       .set(rrhh)
@@ -201,7 +201,6 @@ describe.skipIf(!base)('employee profile (e2e)', () => {
         // Not editable here: ignored, they have their own dated flows.
         monthlySalary: '9999',
         position: 'Gerente',
-        hireDate: '2020-01-01',
       })
       .expect(200);
     expect(res.body.data).toMatchObject({
@@ -328,5 +327,121 @@ describe.skipIf(!base)('employee profile (e2e)', () => {
       status: 'inactivo',
       terminationDate: '2026-11-30',
     });
+  });
+
+  it('corrects the hire date until the employee is in an approved run (FR-COL-18)', async () => {
+    const ana = (
+      await request(http)
+        .post(`/api/v1/companies/${companyId}/employees`)
+        .set(admin)
+        .send({
+          firstName: 'Ana',
+          lastName: 'Ruiz',
+          idDocument: '8-700-1234',
+          hireDate: '2026-11-20',
+          position: 'Cajera',
+          monthlySalary: '1000',
+        })
+        .expect(201)
+    ).body.data.id as string;
+    const anaBody = {
+      ...editable,
+      firstName: 'Ana',
+      lastName: 'Ruiz',
+      idDocument: '8-700-1234',
+    };
+    const runs = `/api/v1/companies/${companyId}/payroll-runs`;
+    const run = (
+      await request(http)
+        .post(runs)
+        .set(admin)
+        .send({ periodStart: '2026-12-01', payDate: '2026-12-15' })
+        .expect(201)
+    ).body.data.id as string;
+    await request(http)
+      .post(`/api/v1/payroll-runs/${run}/calculate`)
+      .set(admin)
+      .expect(200);
+
+    // Out of the accepted range (#20).
+    const far = await request(http)
+      .patch(path(ana))
+      .set(admin)
+      .send({ ...anaBody, hireDate: '1949-12-31' })
+      .expect(400);
+    expect(far.body.fields.hireDate).toBe(
+      'La fecha debe ser desde el 1 ene 1950.',
+    );
+
+    const moved = await request(http)
+      .patch(path(ana))
+      .set(admin)
+      .send({ ...anaBody, hireDate: '2026-11-16' })
+      .expect(200);
+    expect(moved.body.data).toMatchObject({
+      hireDate: '2026-11-16',
+      hireDateLocked: false,
+      reopenedRunIds: [run],
+    });
+    const history = await request(http)
+      .get(path(ana, '/salary-history'))
+      .set(admin)
+      .expect(200);
+    expect(
+      history.body.data.map((h: { validFrom: string }) => h.validFrom),
+    ).toEqual(['2026-11-16']);
+
+    // Not on or after a later salary change.
+    await request(http)
+      .post(path(ana, '/salary-changes'))
+      .set(admin)
+      .send({
+        monthlySalary: '1100',
+        validFrom: '2026-12-10',
+        reason: 'Ascenso',
+      })
+      .expect(201);
+    const late = await request(http)
+      .patch(path(ana))
+      .set(admin)
+      .send({ ...anaBody, hireDate: '2026-12-10' })
+      .expect(400);
+    expect(late.body.fields.hireDate).toBe(
+      'Debe ser anterior al cambio de salario del 10 dic 2026.',
+    );
+
+    // Once a run with her is approved, the date is fixed.
+    await request(http)
+      .post(`/api/v1/payroll-runs/${run}/calculate`)
+      .set(admin)
+      .expect(200);
+    const db = createDb(e2e.adminUrl);
+    try {
+      for (const status of ['en_revision', 'aprobada'])
+        await db.db.execute(
+          sql`update payroll_runs set status = ${status} where id = ${run}`,
+        );
+    } finally {
+      await db.pool.end();
+    }
+    const shown = await request(http).get(path(ana)).set(admin).expect(200);
+    expect(shown.body.data.hireDateLocked).toBe(true);
+    const locked = await request(http)
+      .patch(path(ana))
+      .set(admin)
+      .send({ ...anaBody, hireDate: '2026-11-20' })
+      .expect(409);
+    expect(locked.body).toMatchObject({
+      code: 'HIRE_DATE_LOCKED',
+      fields: {
+        hireDate: 'No se puede cambiar: ya está en una planilla aprobada.',
+      },
+    });
+    // The rest of the profile stays editable, with the same date.
+    await request(http)
+      .patch(path(ana))
+      .set(admin)
+      .send({ ...anaBody, hireDate: '2026-11-16', department: 'Caja' })
+      .expect(200);
   });
 });

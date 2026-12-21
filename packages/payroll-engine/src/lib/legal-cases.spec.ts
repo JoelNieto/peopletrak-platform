@@ -191,6 +191,89 @@ describe('prorrateo y alertas', () => {
     expect(line(r, 'SALARIO')).toBe('390.00'); // 450 − 30 × 2
   });
 
+  it('pays only the days worked when hired mid-period (#22)', () => {
+    // Quincena of 16 days (16–31 dic); hired on the 17th: 15 of 16 days.
+    const q2 = {
+      start: '2026-12-16',
+      end: '2026-12-31',
+      payDate: '2026-12-31',
+    };
+    const r = quincena('x', '1000.00', {
+      period: q2,
+      salarySpans: [
+        { monthlySalary: '1000.00', from: '2026-12-17', to: q2.end },
+      ],
+    });
+    expect(line(r, 'SALARIO')).toBe('468.75'); // 500 × 15 / 16
+    expect(r.lines[0].formula).toBe('1,000.00 ÷ 2 × 15/16 días');
+
+    // 16–28 feb is 13 days; hired on the 28th: 1 day.
+    const feb = {
+      start: '2027-02-16',
+      end: '2027-02-28',
+      payDate: '2027-02-28',
+    };
+    const late = quincena('x', '1300.00', {
+      period: feb,
+      salarySpans: [{ monthlySalary: '1300.00', from: feb.end, to: feb.end }],
+    });
+    expect(line(late, 'SALARIO')).toBe('50.00'); // 650 × 1 / 13
+  });
+
+  it('splits the period between the old and the new salary (#21)', () => {
+    // Raise from 1,000 to 1,300 effective on the 10th of the 1–15 quincena.
+    const r = quincena('x', '1300.00', {
+      salarySpans: [
+        { monthlySalary: '1000.00', from: period.start, to: '2026-12-09' },
+        { monthlySalary: '1300.00', from: '2026-12-10', to: period.end },
+      ],
+    });
+    // 500 × 9/15 + 650 × 6/15 = 300 + 260
+    expect(line(r, 'SALARIO')).toBe('560.00');
+    expect(r.lines[0].formula).toBe(
+      '1,000.00 ÷ 2 × 9/15 días + 1,300.00 ÷ 2 × 6/15 días',
+    );
+    // A span that covers the whole period pays the period salary exactly.
+    const whole = quincena('x', '1000.00', {
+      salarySpans: [
+        { monthlySalary: '1000.00', from: period.start, to: period.end },
+      ],
+    });
+    expect(line(whole, 'SALARIO')).toBe('500.00');
+    expect(whole.lines[0].formula).toBe('1,000.00 ÷ 2');
+  });
+
+  it('prorates a monthly salary over the days of the month', () => {
+    const nov = {
+      start: '2026-11-01',
+      end: '2026-11-30',
+      payDate: '2026-11-30',
+    };
+    const r = quincena('x', '900.00', {
+      frequency: 'mensual',
+      period: nov,
+      salarySpans: [
+        { monthlySalary: '900.00', from: '2026-11-11', to: nov.end },
+      ],
+      unpaidDays: 2,
+    });
+    // 900 × 20/30 − 900 ÷ 30 × 2
+    expect(line(r, 'SALARIO')).toBe('540.00');
+    expect(r.lines[0].formula).toBe(
+      '900.00 mensual × 20/30 días − 900.00 ÷ 30 × 2 días no remunerados',
+    );
+  });
+
+  it('refuses a span outside the period', () => {
+    expect(() =>
+      quincena('x', '900.00', {
+        salarySpans: [
+          { monthlySalary: '900.00', from: '2026-11-30', to: period.end },
+        ],
+      }),
+    ).toThrow(RangeError);
+  });
+
   it('never pays a negative salary', () => {
     const r = quincena('x', '900.00', { unpaidDays: 20 });
     expect(line(r, 'SALARIO')).toBe('0.00');

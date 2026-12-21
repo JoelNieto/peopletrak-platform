@@ -58,7 +58,7 @@ import type {
   MarkPaidInput,
   ReturnPayrollRunInput,
 } from './payroll-runs.schemas';
-import { daysOutsideEmployment, periodStartingOn } from './periods';
+import { periodStartingOn, salarySpans } from './periods';
 
 type RunRow = typeof payrollRuns.$inferSelect;
 export type PayrollStatus = RunRow['status'];
@@ -539,8 +539,8 @@ export class PayrollRunsService {
 
   /**
    * Calculates (or recalculates) a draft or calculated run: active employees
-   * in the period, the salary in force at the period end, days before hire
-   * or after exit unpaid, and the legal tables valid on the period end.
+   * in the period, each paid for the days worked at the salary in force on
+   * each (#21, #22), and the legal tables valid on the period end.
    */
   async calculate(
     m: MembershipContext,
@@ -567,8 +567,9 @@ export class PayrollRunsService {
       }
 
       const salaries = await tx
-        .selectDistinctOn([employeeSalaryHistory.employeeId], {
+        .select({
           employeeId: employeeSalaryHistory.employeeId,
+          validFrom: employeeSalaryHistory.validFrom,
           monthlySalary: employeeSalaryHistory.monthlySalary,
         })
         .from(employeeSalaryHistory)
@@ -583,11 +584,15 @@ export class PayrollRunsService {
         )
         .orderBy(
           employeeSalaryHistory.employeeId,
-          desc(employeeSalaryHistory.validFrom),
+          asc(employeeSalaryHistory.validFrom),
         );
-      const salaryOf = new Map(
-        salaries.map((s) => [s.employeeId, s.monthlySalary]),
-      );
+      // Oldest first; the last one is in force at the period end.
+      const historyOf = new Map<string, typeof salaries>();
+      for (const s of salaries)
+        historyOf.set(s.employeeId, [
+          ...(historyOf.get(s.employeeId) ?? []),
+          s,
+        ]);
 
       const novelties = await tx
         .select()
@@ -607,7 +612,8 @@ export class PayrollRunsService {
       // Every employee has a salary from the hire date (FR-COL-04), so none is skipped.
       const results = staff.map((e) =>
         calculate(() => {
-          const monthlySalary = salaryOf.get(e.id) as string;
+          const history = historyOf.get(e.id) ?? [];
+          const monthlySalary = history[history.length - 1].monthlySalary;
           const own = novelties.filter((n) => n.employeeId === e.id);
           return calculateRegularPayslip(
             {
@@ -615,11 +621,11 @@ export class PayrollRunsService {
               monthlySalary,
               frequency: run.frequency,
               period: { ...period, payDate: run.payDate },
-              unpaidDays: daysOutsideEmployment(
-                run.frequency,
+              salarySpans: salarySpans(
                 period,
                 e.hireDate,
                 e.terminationDate,
+                history,
               ),
               ...noveltyLines(own, {
                 monthlySalary,

@@ -79,10 +79,17 @@ export const ACTIVITIES = [
               formControlName="ruc"
               placeholder="155678912-2-2019"
               [attr.aria-invalid]="!!err('ruc')"
-              [attr.aria-describedby]="err('ruc') ? 'ruc-error' : null"
+              [attr.aria-describedby]="
+                err('ruc') ? 'ruc-error' : rucLocked() ? 'ruc-hint' : null
+              "
             />
             @if (err('ruc'); as m) {
               <pt-field-error id="ruc-error" [message]="m" />
+            } @else if (rucLocked()) {
+              <span class="pt-hint" id="ruc-hint"
+                >No se puede cambiar: la empresa ya tiene planillas
+                aprobadas.</span
+              >
             }
           </div>
           <div class="pt-field">
@@ -95,7 +102,9 @@ export const ACTIVITIES = [
               maxlength="2"
               placeholder="45"
               [attr.aria-invalid]="!!err('dv')"
-              [attr.aria-describedby]="err('dv') ? 'dv-error' : null"
+              [attr.aria-describedby]="
+                err('dv') ? 'dv-error' : rucLocked() ? 'ruc-hint' : null
+              "
             />
             @if (err('dv'); as m) {
               <pt-field-error id="dv-error" [message]="m" />
@@ -343,6 +352,8 @@ export class EmpresaFields {
   readonly errors = input<Record<string, string>>({});
   /** The company already has payroll runs: the frequency is fixed. */
   readonly frequencyLocked = input(false);
+  /** RUC and DV are fixed after the first approved run (#29). */
+  readonly rucLocked = input(false);
   /** The stored ACH account, masked; the number field then replaces it. */
   readonly currentAccount = input<string | null>(null);
   /** The activity list, plus the stored one if it is not in the list. */

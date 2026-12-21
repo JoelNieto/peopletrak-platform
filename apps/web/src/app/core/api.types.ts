@@ -48,6 +48,7 @@ export interface CompanyDetail extends Company {
   activeEmployeeCount: number;
   /** Any run fixes the pay frequency. */
   payrollRunCount: number;
+  approvedRunCount: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -100,6 +101,8 @@ export interface EmployeeDetail {
   terminationDate: string | null;
   monthlySalary: string | null;
   salarySince: string | null;
+  /** In an approved or paid run: the hire date can no longer be corrected (#23). */
+  hireDateLocked: boolean;
 }
 
 export interface EmployeeSensitive {

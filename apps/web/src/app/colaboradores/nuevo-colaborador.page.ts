@@ -201,20 +201,21 @@ import { Icon } from '../ui/icon';
         <fieldset class="pt-form-section">
           <legend>Contrato</legend>
           <div class="pt-form-grid">
+            <div class="pt-field">
+              <label class="pt-label pt-required" for="hireDate"
+                >Fecha de ingreso</label
+              >
+              <pt-date-field
+                inputId="hireDate"
+                label="Fecha de ingreso"
+                formControlName="hireDate"
+                [min]="hireRange.min"
+                [max]="hireRange.max"
+                [error]="err('hireDate')"
+                [hint]="hireDateHint()"
+              />
+            </div>
             @if (!editing()) {
-              <div class="pt-field">
-                <label class="pt-label pt-required" for="hireDate"
-                  >Fecha de ingreso</label
-                >
-                <pt-date-field
-                  inputId="hireDate"
-                  label="Fecha de ingreso"
-                  formControlName="hireDate"
-                  [min]="hireRange.min"
-                  [max]="hireRange.max"
-                  [error]="err('hireDate')"
-                />
-              </div>
               <div class="pt-field">
                 <label class="pt-label pt-required" for="position">Cargo</label>
                 <input
@@ -408,6 +409,15 @@ export class NuevoColaboradorPage {
     max: addDays(this.today, 90),
   };
 
+  /** When editing: the hire date is corrected only before an approved run (#23). */
+  protected readonly hireDateHint = computed(() => {
+    const e = this.current();
+    if (!e) return null;
+    return e.hireDateLocked
+      ? 'No se puede cambiar: ya está en una planilla aprobada.'
+      : 'Corrígela solo si se capturó mal: las planillas calculadas se recalculan.';
+  });
+
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly fieldErrors = signal<Record<string, string>>({});
@@ -457,6 +467,7 @@ export class NuevoColaboradorPage {
       ]);
       const e = detail.data;
       this.current.set(e);
+      if (e.hireDateLocked) this.form.controls.hireDate.disable();
       this.form.patchValue({
         firstName: e.firstName,
         lastName: e.lastName,
@@ -514,14 +525,17 @@ export class NuevoColaboradorPage {
         const editable = Object.fromEntries(
           Object.entries(body).filter(([k]) => !NOT_EDITABLE.has(k)),
         );
-        await firstValueFrom(
-          this.http.patch(
+        const res = await firstValueFrom(
+          this.http.patch<Envelope<{ reopenedRunIds: string[] }>>(
             `/api/v1/companies/${company.id}/employees/${id}`,
             editable,
           ),
         );
         await this.router.navigate(['/colaboradores', id], {
-          queryParams: { editado: 1 },
+          queryParams: {
+            editado: 1,
+            reabiertas: res.data.reopenedRunIds?.length || null,
+          },
         });
         return;
       }
@@ -542,8 +556,8 @@ export class NuevoColaboradorPage {
   }
 }
 
-/** Changed through their own dated flows, never through the edit form. */
-const NOT_EDITABLE = new Set(['hireDate', 'position', 'monthlySalary']);
+/** Changed through the salary history, never through the edit form. */
+const NOT_EDITABLE = new Set(['position', 'monthlySalary']);
 
 type FormValue = ReturnType<NuevoColaboradorPage['form']['getRawValue']>;
 

@@ -48,4 +48,43 @@ describe('employee dates', () => {
       hireDate: '2024-02-29',
     });
   });
+
+  it('keeps birth and hire dates inside the accepted ranges (#20)', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-20T15:00:00Z') });
+    try {
+      const body = {
+        firstName: 'María',
+        lastName: 'González',
+        idDocument: '8-123-456',
+        hireDate: '2026-12-01',
+        position: 'Cajera',
+        monthlySalary: '950.00',
+      };
+      const fields = (over: object) => {
+        const r = createEmployeeSchema.safeParse({ ...body, ...over });
+        return r.success
+          ? {}
+          : Object.fromEntries(
+              r.error.issues.map((i) => [i.path.join('.'), i.message]),
+            );
+      };
+      expect(
+        fields({ birthDate: '2012-12-20', hireDate: '2027-03-20' }),
+      ).toEqual({});
+      expect(fields({ birthDate: '2012-12-21' })).toEqual({
+        birthDate: 'La fecha debe ser hasta el 20 dic 2012.',
+      });
+      expect(fields({ birthDate: '1929-12-31' })).toEqual({
+        birthDate: 'La fecha debe ser desde el 1 ene 1930.',
+      });
+      expect(fields({ hireDate: '2027-03-21' })).toEqual({
+        hireDate: 'La fecha debe ser hasta el 20 mar 2027.',
+      });
+      expect(fields({ hireDate: '1949-12-31' })).toEqual({
+        hireDate: 'La fecha debe ser desde el 1 ene 1950.',
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

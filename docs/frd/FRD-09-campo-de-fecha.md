@@ -1,6 +1,6 @@
 # FRD-09 · Campo de fecha: escribir y elegir fechas en formato panameño
 
-> **Estado: implementado.** Componente `<pt-date-field>` en `apps/web/src/app/ui/date-field.ts`, con la lógica de fechas en `apps/web/src/app/core/dates.ts`. Falta probarlo con un lector de pantalla real (FR-FEC-10) y confirmar los rangos ([#20](../open-questions.md)). Mockup: `docs/design/key-pages/Campo-de-fecha.dc.html`.
+> **Estado: implementado.** Componente `<pt-date-field>` en `apps/web/src/app/ui/date-field.ts`, con la lógica de fechas en `apps/web/src/app/core/dates.ts`. Falta probarlo con un lector de pantalla real (FR-FEC-10). Mockup: `docs/design/key-pages/Campo-de-fecha.dc.html`.
 
 ## 1. Propósito
 
@@ -10,7 +10,7 @@ Las fechas deciden dinero: la fecha de ingreso fija la antigüedad, las vacacion
 
 **Incluye:** un componente de formulario `<pt-date-field>` con entrada por teclado en `DD/MM/AAAA`, calendario emergente, validación de fechas reales y de rango, accesibilidad con teclado y lector de pantalla, vista móvil, y su uso en las dos fechas de «Agregar colaborador». También la validación de fechas reales en la API.
 
-**No incluye todavía:** el rango «desde–hasta» para vacaciones, ausencias y períodos de planilla (se especificará con FRD-06 y FRD-05 sobre este mismo componente); fechas con hora; los límites definitivos de cada campo ([#20](../open-questions.md)).
+**No incluye todavía:** el rango «desde–hasta» para vacaciones, ausencias y períodos de planilla (se especificará con FRD-06 y FRD-05 sobre este mismo componente); fechas con hora.
 
 ## 3. Requisitos funcionales
 
@@ -55,14 +55,14 @@ Las fechas deciden dinero: la fecha de ingreso fija la antigüedad, las vacacion
 - **RN-FEC-02** Una fecha es un día del calendario en Panamá: no se convierte a UTC ni lleva hora. «Hoy» es la fecha en `America/Panama`, así una fecha elegida a las 11 p. m. no se guarda como el día siguiente.
 - **RN-FEC-03** Formatos: en campos se escribe `DD/MM/AAAA`; en textos de solo lectura (tablas, comprobantes, mensajes) se muestra `15 dic 2026`, como `fmtDate` en `apps/web/src/app/core/format.ts`. La importación desde Excel ya acepta `DD/MM/AAAA` (RN-IMP-01).
 - **RN-FEC-04** Nunca se adivina el orden de día y mes: una entrada que no sea `DD/MM/AAAA` ni `AAAA-MM-DD` se rechaza, como la importación rechaza los montos ambiguos ([#19](../open-questions.md)).
-- **RN-FEC-05** Cada uso del campo define su rango con `min` y `max`; los límites provisionales están en [#20](../open-questions.md).
+- **RN-FEC-05** Cada uso del campo define su rango con `min` y `max`. Los de las fechas del colaborador se decidieron en [#20](../open-questions.md) y el API los aplica también (`employeeDateRanges()` en `apps/api/src/common/dates.ts`, `employees.schemas.spec.ts` «keeps birth and hire dates inside the accepted ranges (#20)»).
 
 ## 5. Dónde se usa
 
-| Ruta                   | Pantalla            | Campo                          | Rango (provisional, [#20](../open-questions.md)) |
-| ---------------------- | ------------------- | ------------------------------ | ------------------------------------------------ |
-| `/colaboradores/nuevo` | Agregar colaborador | Fecha de nacimiento (opcional) | 1 ene 1930 hasta hoy menos 14 años               |
-| `/colaboradores/nuevo` | Agregar colaborador | Fecha de ingreso (obligatoria) | 1 ene 1950 hasta hoy más 90 días                 |
+| Ruta                                                 | Pantalla                     | Campo                          | Rango ([#20](../open-questions.md)) |
+| ---------------------------------------------------- | ---------------------------- | ------------------------------ | ----------------------------------- |
+| `/colaboradores/nuevo`                               | Agregar colaborador          | Fecha de nacimiento (opcional) | 1 ene 1930 hasta hoy menos 14 años  |
+| `/colaboradores/nuevo` y `/colaboradores/:id/editar` | Agregar y editar colaborador | Fecha de ingreso (obligatoria) | 1 ene 1950 hasta hoy más 90 días    |
 
 Usos próximos: fecha de salida en liquidaciones (FRD-07), fecha de pago real de una planilla (FRD-05) y el rango de vacaciones y ausencias (FRD-06).
 

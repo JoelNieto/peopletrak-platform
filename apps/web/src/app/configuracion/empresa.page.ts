@@ -76,6 +76,7 @@ import { SettingsNav } from './settings-nav';
           [form]="form"
           [errors]="fieldErrors()"
           [frequencyLocked]="c.payrollRunCount > 0"
+          [rucLocked]="c.approvedRunCount > 0"
           [currentAccount]="c.bankAccount"
           [activities]="activities()"
         />
@@ -188,6 +189,11 @@ export class EmpresaPage {
     const frequency = this.form.controls.payFrequency;
     if (c.payrollRunCount > 0) frequency.disable();
     else frequency.enable();
+    for (const key of ['ruc', 'dv'] as const) {
+      const control = this.form.controls[key];
+      if (c.approvedRunCount > 0) control.disable();
+      else control.enable();
+    }
   }
 
   protected async save() {

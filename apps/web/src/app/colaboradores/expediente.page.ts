@@ -513,12 +513,18 @@ export class ExpedientePage {
   });
 
   protected readonly notice = computed(() => {
-    if (this.editado()) return 'Guardamos los cambios del colaborador.';
-    if (!this.salario()) return null;
+    const saved = this.editado()
+      ? 'Guardamos los cambios del colaborador.'
+      : this.salario()
+        ? 'Guardamos el cambio de salario.'
+        : null;
+    if (!saved) return null;
     const reopened = Number(this.reabiertas() ?? 0);
-    return reopened > 0
-      ? `Guardamos el cambio de salario. ${reopened === 1 ? 'Una planilla que lo usaba volvió' : `${reopened} planillas que lo usaban volvieron`} a borrador para recalcularla.`
-      : 'Guardamos el cambio de salario.';
+    if (reopened === 1)
+      return `${saved} Una planilla calculada volvió a borrador para recalcularla.`;
+    if (reopened > 1)
+      return `${saved} ${reopened} planillas calculadas volvieron a borrador para recalcularlas.`;
+    return saved;
   });
 
   protected readonly sensitive = signal<EmployeeSensitive | null>(null);

@@ -17,11 +17,10 @@ import {
 import { and, desc, eq, gte, inArray, max } from 'drizzle-orm';
 import type { MembershipContext } from '../auth/request-context';
 import { isUniqueViolation } from '../common/pg-errors';
-import { shortDate } from '../common/dates';
 import { assertCompanyAccess } from '../companies/companies.service';
 import { DB } from '../db/db.module';
 import type { SalaryChangeInput } from './employees.schemas';
-import { todayInPanama } from './employees.service';
+import { shortDate, todayInPanama } from '../common/dates';
 
 export interface SalaryHistoryEntry {
   id: string;
@@ -150,32 +149,11 @@ export class SalaryService {
         }
 
         // Runs calculated with the old salary go back to draft (like FR-CIC-05).
-        const stale = await tx
-          .select({ id: payrollRuns.id })
-          .from(payrollRuns)
-          .where(
-            and(
-              eq(payrollRuns.companyId, companyId),
-              inArray(payrollRuns.status, ['calculada', 'en_revision']),
-              gte(payrollRuns.periodEnd, input.validFrom),
-            ),
-          );
-        const reopenedRunIds = stale.map((r) => r.id);
-        if (reopenedRunIds.length > 0) {
-          await tx
-            .delete(payrollLines)
-            .where(inArray(payrollLines.payrollRunId, reopenedRunIds));
-          await tx
-            .update(payrollRuns)
-            .set({
-              status: 'borrador',
-              tableVersions: null,
-              calculatedBy: null,
-              calculatedAt: null,
-              updatedAt: new Date(),
-            })
-            .where(inArray(payrollRuns.id, reopenedRunIds));
-        }
+        const reopenedRunIds = await reopenRunsEndingFrom(
+          tx,
+          companyId,
+          input.validFrom,
+        );
 
         return { entry, reopenedRunIds };
       });
@@ -217,4 +195,43 @@ export class SalaryService {
     }
     return employee;
   }
+}
+
+/**
+ * Sends back to draft the company's calculated or in-review runs whose period
+ * ends on or after `from`: they were calculated with data that changed
+ * (RN-COL-06). Returns their ids.
+ */
+export async function reopenRunsEndingFrom(
+  tx: Tx,
+  companyId: string,
+  from: string,
+): Promise<string[]> {
+  const stale = await tx
+    .select({ id: payrollRuns.id })
+    .from(payrollRuns)
+    .where(
+      and(
+        eq(payrollRuns.companyId, companyId),
+        inArray(payrollRuns.status, ['calculada', 'en_revision']),
+        gte(payrollRuns.periodEnd, from),
+      ),
+    );
+  const ids = stale.map((r) => r.id);
+  if (ids.length > 0) {
+    await tx
+      .delete(payrollLines)
+      .where(inArray(payrollLines.payrollRunId, ids));
+    await tx
+      .update(payrollRuns)
+      .set({
+        status: 'borrador',
+        tableVersions: null,
+        calculatedBy: null,
+        calculatedAt: null,
+        updatedAt: new Date(),
+      })
+      .where(inArray(payrollRuns.id, ids));
+  }
+  return ids;
 }

@@ -13,7 +13,7 @@ import {
   type Tx,
   withTenant,
 } from '@peopletrak/db';
-import { and, asc, count, eq, inArray } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
 import type { MembershipContext } from '../auth/request-context';
 import { FIELD_CRYPTO, type FieldCrypto, mask } from '../common/field-crypto';
 import { isUniqueViolation } from '../common/pg-errors';
@@ -47,6 +47,8 @@ export interface CompanyDetail extends CompanySummary {
   activeEmployeeCount: number;
   /** Any run at all fixes the pay frequency (FR-EMP-08). */
   payrollRunCount: number;
+  /** Approved or paid runs: once there is one, the RUC and DV are fixed (#29). */
+  approvedRunCount: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -134,6 +136,23 @@ export class CompaniesService {
             },
           });
         }
+        if (
+          (input.ruc !== before.ruc || input.dv !== before.dv) &&
+          before.approvedRunCount > 0
+        ) {
+          // What was filed with the CSS and the SIPE carries this RUC (#29).
+          const message =
+            'No se puede cambiar: la empresa ya tiene planillas aprobadas.';
+          throw new ConflictException({
+            code: 'RUC_LOCKED',
+            message:
+              'La empresa ya tiene planillas aprobadas: su RUC y su DV no pueden cambiar.',
+            fields: {
+              ...(input.ruc !== before.ruc && { ruc: message }),
+              ...(input.dv !== before.dv && { dv: message }),
+            },
+          });
+        }
         const { bankAccount, ...data } = input;
         if (data.bankCode && !bankAccount && !before.bankAccount) {
           throw fieldError('bankAccount', 'Escribe el número de cuenta.');
@@ -191,8 +210,13 @@ export class CompaniesService {
       .where(
         and(eq(employees.companyId, companyId), eq(employees.status, 'activo')),
       );
-    const [{ runs }] = await tx
-      .select({ runs: count() })
+    const [{ runs, approved }] = await tx
+      .select({
+        runs: count(),
+        approved: count(
+          sql`case when ${payrollRuns.status} in ('aprobada', 'pagada') then 1 end`,
+        ),
+      })
       .from(payrollRuns)
       .where(eq(payrollRuns.companyId, companyId));
     return {
@@ -212,6 +236,7 @@ export class CompaniesService {
       bankAccount: mask(c.bankAccountLast4),
       activeEmployeeCount: active,
       payrollRunCount: runs,
+      approvedRunCount: approved,
       createdAt: c.createdAt,
       updatedAt: c.updatedAt,
     };
