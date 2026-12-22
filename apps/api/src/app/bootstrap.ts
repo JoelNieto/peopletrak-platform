@@ -22,7 +22,8 @@ export function configureApp(app: NestExpressApplication): INestApplication {
   app.enableCors({
     origin: config.WEB_ORIGINS.split(',').map((o) => o.trim()),
     credentials: true,
-    exposedHeaders: ['set-auth-token'],
+    // Content-Disposition: the web saves downloads under the API's file name.
+    exposedHeaders: ['set-auth-token', 'Content-Disposition'],
   });
   app.enableShutdownHooks();
   return app;

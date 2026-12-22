@@ -17,6 +17,7 @@ import type {
   PayrollRunLine,
 } from '../core/api.types';
 import { todayInPanama } from '../core/dates';
+import { downloadFile } from '../core/download';
 import { fmtBalboas, fmtDate, fmtInt } from '../core/format';
 import {
   PAYROLL_STEPS,
@@ -285,6 +286,68 @@ const timeFmt = new Intl.DateTimeFormat('es-PA', {
           </div>
         </section>
 
+        @if (approved() && (canReports() || canApprove())) {
+          <section class="pt-card pay-files" aria-labelledby="pay-files-title">
+            <div class="pay-files-text">
+              <h2 id="pay-files-title" class="pay-files-title">
+                Archivos de pago
+              </h2>
+              <p class="pay-files-sub">
+                Salen de la planilla aprobada: descargarlos otra vez da el mismo
+                archivo.
+              </p>
+            </div>
+            <div class="pay-files-actions">
+              @if (canReports()) {
+                <button
+                  id="descargar-comprobantes"
+                  type="button"
+                  class="pt-btn pt-btn-secondary"
+                  [disabled]="downloading()"
+                  (click)="download('payslips')"
+                >
+                  <pt-icon name="download" />{{
+                    downloading() === 'payslips'
+                      ? 'Preparando…'
+                      : 'Comprobantes (ZIP)'
+                  }}
+                </button>
+              }
+              @if (canApprove()) {
+                <button
+                  id="descargar-ach"
+                  type="button"
+                  class="pt-btn pt-btn-secondary"
+                  [disabled]="downloading()"
+                  (click)="download('ach')"
+                >
+                  <pt-icon name="download" />{{
+                    downloading() === 'ach' ? 'Preparando…' : 'Archivo ACH'
+                  }}
+                </button>
+              }
+            </div>
+            @if (canApprove()) {
+              <p class="pay-files-note">
+                El archivo ACH lleva las cuentas completas; cada descarga queda
+                en la bitácora. Formato genérico (CSV) mientras se agrega el de
+                tu banco. Confirma los números de ruta de los bancos antes del
+                primer pago real.
+              </p>
+            }
+            @if (downloadError(); as m) {
+              <div
+                id="download-error"
+                class="pt-alert pt-alert-danger pay-files-error"
+                role="alert"
+              >
+                <pt-icon name="warning" />
+                <p class="pt-alert-text">{{ m }}</p>
+              </div>
+            }
+          </section>
+        }
+
         @if (alerted().length) {
           <div class="pt-alert pt-alert-warning" role="note">
             <pt-icon name="warning" />
@@ -444,11 +507,28 @@ const timeFmt = new Intl.DateTimeFormat('es-PA', {
               @if (versions(l); as v) {
                 <p class="how-foot">Tablas aplicadas: {{ v }}.</p>
               }
-              <a
-                class="how-link"
-                [routerLink]="['/colaboradores', l.employeeId]"
-                >Ver expediente</a
-              >
+              <div class="how-links">
+                <a
+                  class="how-link"
+                  [routerLink]="['/colaboradores', l.employeeId]"
+                  >Ver expediente</a
+                >
+                @if (approved() && canReports()) {
+                  <button
+                    id="descargar-comprobante"
+                    type="button"
+                    class="pt-btn pt-btn-ghost pt-btn-sm"
+                    [disabled]="downloading()"
+                    (click)="download('payslip', l.employeeId)"
+                  >
+                    <pt-icon name="download" [size]="16" />{{
+                      downloading() === 'payslip'
+                        ? 'Preparando…'
+                        : 'Comprobante (PDF)'
+                    }}
+                  </button>
+                }
+              </div>
             </aside>
           }
         </div>
@@ -845,9 +925,54 @@ const timeFmt = new Intl.DateTimeFormat('es-PA', {
       font: var(--text-small);
       color: var(--ink-muted);
     }
+    .pay-files {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-3) var(--space-5);
+      margin-top: var(--space-4);
+    }
+    .pay-files-text {
+      flex: 1 1 18rem;
+    }
+    .pay-files-title {
+      margin: 0;
+      font: var(--text-subheading);
+      color: var(--ink);
+    }
+    .pay-files-sub,
+    .pay-files-note {
+      margin: var(--space-1) 0 0;
+      color: var(--ink-muted);
+      font: var(--text-small);
+    }
+    .pay-files-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+    }
+    .pay-files-note,
+    .pay-files-error {
+      flex-basis: 100%;
+    }
+    .pay-files-note {
+      margin: 0;
+      padding-top: var(--space-3);
+      border-top: 1px solid var(--line);
+    }
+    .pay-files-error {
+      margin: 0;
+    }
+    .how-links {
+      margin-top: var(--space-3);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2);
+    }
     .how-link {
       display: inline-block;
-      margin-top: var(--space-3);
       font: var(--text-small);
     }
 
@@ -926,6 +1051,18 @@ export class PlanillaPage {
   protected readonly canApprove = computed(() =>
     this.session.can('planilla.aprobar'),
   );
+  protected readonly canReports = computed(() =>
+    this.session.can('reportes.ver'),
+  );
+  /** Payslips and the ACH file come only from an approved run (RN-SAL-01). */
+  protected readonly approved = computed(() => {
+    const s = this.run()?.status;
+    return s === 'aprobada' || s === 'pagada';
+  });
+  protected readonly downloading = signal<
+    'payslips' | 'payslip' | 'ach' | null
+  >(null);
+  protected readonly downloadError = signal<string | null>(null);
   /** Novedades can still change: a draft or calculated run, and permission to prepare it. */
   protected readonly noveltiesEditable = computed(() => {
     const s = this.run()?.status;
@@ -1059,6 +1196,29 @@ export class PlanillaPage {
   protected readonly comment = new FormControl('', { nonNullable: true });
   protected readonly paidAt = new FormControl('', { nonNullable: true });
   private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('dialog');
+
+  /** Payslips (ZIP or one PDF) and the ACH file (FRD-08). */
+  protected async download(
+    kind: 'payslips' | 'payslip' | 'ach',
+    employeeId?: string,
+  ) {
+    const base = this.url();
+    const [url, fallback] =
+      kind === 'ach'
+        ? [`${base}/ach`, 'archivo-ach.csv']
+        : kind === 'payslips'
+          ? [`${base}/payslips`, 'comprobantes.zip']
+          : [`${base}/payslips/${employeeId}`, 'comprobante.pdf'];
+    this.downloading.set(kind);
+    this.downloadError.set(null);
+    try {
+      await downloadFile(this.http, url, fallback);
+    } catch (err) {
+      this.downloadError.set(toUserFacing(err).message);
+    } finally {
+      this.downloading.set(null);
+    }
+  }
 
   protected openDialog(kind: 'delete' | 'approve' | 'return' | 'pay') {
     this.dialogError.set(null);
