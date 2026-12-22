@@ -201,9 +201,74 @@ describe.skipIf(!base)('décimo runs (e2e)', () => {
       message:
         'Aprueba primero las planillas del período de la partida: 1ª quincena de diciembre 2026.',
     });
+    // The provision leaves it out, and says so.
+    const provision = await request(http)
+      .get(`/api/v1/companies/${company}/decimo-provision`)
+      .query({ year: 2026, partida: 3 })
+      .set(admin)
+      .expect(200);
+    expect(provision.body.data.openRuns).toEqual([
+      '1ª quincena de diciembre 2026',
+    ]);
+    expect(provision.body.data.totals.byMonth).toEqual({ '2026-11': '193.33' });
     const december = regular[regular.length - 1];
     await post(`/payroll-runs/${december}/submit`).expect(200);
     await post(`/payroll-runs/${december}/approve`).expect(200);
+  });
+
+  it('shows the décimo accrued per employee and month (FR-DTM-03)', async () => {
+    const url = `/api/v1/companies/${company}/decimo-provision`;
+    const half = await request(http)
+      .get(url)
+      .query({ year: 2026 })
+      .set(admin)
+      .expect(400);
+    expect(half.body.fields).toEqual({
+      partida: 'Indica el año y la partida, o ninguno.',
+    });
+
+    const res = await request(http)
+      .get(url)
+      .query({ year: 2026, partida: 3 })
+      .set(admin)
+      .expect(200);
+    expect(res.body.data).toEqual({
+      year: 2026,
+      partida: 3,
+      start: '2026-08-16',
+      end: '2026-12-15',
+      payDate: '2026-12-15',
+      months: ['2026-08', '2026-09', '2026-10', '2026-11', '2026-12'],
+      employees: [
+        {
+          employeeId: ana,
+          firstName: 'Ana',
+          lastName: 'Batista',
+          position: 'Panadero',
+          // November: 650.00 × 2 + 120.00 bonus = 1,420.00 ÷ 12.
+          byMonth: { '2026-11': '118.33', '2026-12': '54.17' },
+          earnings: '2070.00',
+          provision: '172.50',
+        },
+        {
+          employeeId: luis,
+          firstName: 'Luis',
+          lastName: 'Castillo',
+          position: 'Panadero',
+          // His exempt bonus is not counted (#33).
+          byMonth: { '2026-11': '75.00', '2026-12': '37.50' },
+          earnings: '1350.00',
+          provision: '112.50',
+        },
+      ],
+      totals: {
+        byMonth: { '2026-11': '193.33', '2026-12': '91.67' },
+        earnings: '3420.00',
+        provision: '285.00',
+      },
+      openRuns: [],
+      decimoRun: { id: decimo, status: 'borrador' },
+    });
   });
 
   it('pays computable earnings ÷ 12, with the décimo CSS and no Seguro Educativo (FR-DTM-02, FR-PLA-09)', async () => {

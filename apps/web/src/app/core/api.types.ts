@@ -349,3 +349,31 @@ export interface NoveltyChangeResult {
   reopened: boolean;
   runStatus: PayrollStatus;
 }
+
+/** The décimo accrued in a partida, per employee and month (FR-DTM-03). */
+export interface DecimoProvision {
+  year: number;
+  partida: 1 | 2 | 3;
+  start: string;
+  end: string;
+  payDate: string;
+  /** `AAAA-MM`, oldest first. */
+  months: string[];
+  employees: {
+    employeeId: string;
+    firstName: string;
+    lastName: string;
+    position: string;
+    byMonth: Record<string, string>;
+    earnings: string;
+    provision: string;
+  }[];
+  totals: {
+    byMonth: Record<string, string>;
+    earnings: string;
+    provision: string;
+  };
+  /** Regular runs of the window not approved yet: not counted. */
+  openRuns: string[];
+  decimoRun: { id: string; status: PayrollStatus } | null;
+}
