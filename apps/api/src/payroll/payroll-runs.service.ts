@@ -65,6 +65,7 @@ import {
   weekStart,
 } from './periods';
 import { addDays, shortDate } from '../common/dates';
+import { decimoPayslips, partidaWindow } from './decimo-runs';
 
 type RunRow = typeof payrollRuns.$inferSelect;
 export type PayrollStatus = RunRow['status'];
@@ -463,6 +464,8 @@ export class PayrollRunsService {
     companyId: string,
     input: CreatePayrollRunInput,
   ): Promise<PayrollRunSummary> {
+    const tables =
+      input.kind === 'decimo' ? await loadLegalTables(this.db) : null;
     try {
       return await withTenant(this.db, m.organizationId, async (tx) => {
         await assertCompanyAccess(tx, m, companyId);
@@ -473,50 +476,18 @@ export class PayrollRunsService {
           })
           .from(companies)
           .where(eq(companies.id, companyId));
-        const period = periodStartingOn(
-          company.payFrequency,
-          input.periodStart,
-        );
-        if (!period) {
-          throw fieldError(
-            'periodStart',
-            company.payFrequency === 'quincenal'
-              ? 'Una quincena empieza el día 1 o el 16.'
-              : 'Un período mensual empieza el día 1.',
-          );
-        }
-        if (input.payDate < period.start) {
-          throw fieldError(
-            'payDate',
-            'La fecha de pago no puede ser anterior al período.',
-          );
-        }
-        const cutoffDate =
-          input.cutoffDate ??
-          defaultCutoff(period, input.payDate, company.cutoffDays);
-        if (cutoffDate < period.start || cutoffDate > period.end) {
-          throw fieldError(
-            'cutoffDate',
-            `El corte debe estar dentro del período, del ${shortDate(period.start)} al ${shortDate(period.end)}.`,
-          );
-        }
-        if (cutoffDate > input.payDate) {
-          throw fieldError(
-            'cutoffDate',
-            'El corte no puede ser después de la fecha de pago.',
-          );
-        }
+        const dates =
+          input.kind === 'decimo'
+            ? decimoDates(tables, input)
+            : regularDates(company, input);
         const [run] = await tx
           .insert(payrollRuns)
           .values({
             organizationId: m.organizationId,
             companyId,
-            kind: 'regular',
+            kind: input.kind,
             frequency: company.payFrequency,
-            periodStart: period.start,
-            periodEnd: period.end,
-            payDate: input.payDate,
-            cutoffDate,
+            ...dates,
             createdBy: userId,
           })
           .returning();
@@ -531,11 +502,21 @@ export class PayrollRunsService {
       });
     } catch (err) {
       if (isUniqueViolation(err)) {
-        throw new ConflictException({
-          code: 'PAYROLL_PERIOD_EXISTS',
-          message: 'Ya hay una planilla de esta empresa para ese período.',
-          fields: { periodStart: 'Este período ya tiene planilla.' },
-        });
+        throw new ConflictException(
+          input.kind === 'decimo'
+            ? {
+                code: 'PAYROLL_PERIOD_EXISTS',
+                message:
+                  'Ya hay una planilla de décimo de esta empresa para esa partida.',
+                fields: { partida: 'Esta partida ya tiene planilla.' },
+              }
+            : {
+                code: 'PAYROLL_PERIOD_EXISTS',
+                message:
+                  'Ya hay una planilla de esta empresa para ese período.',
+                fields: { periodStart: 'Este período ya tiene planilla.' },
+              },
+        );
       }
       throw err;
     }
@@ -657,7 +638,8 @@ export class PayrollRunsService {
             )
         : [];
 
-      const staff = await staffInPeriod(tx, run);
+      // Décimo runs take no novedades, so they list no one to record them for.
+      const staff = run.kind === 'decimo' ? [] : await staffInPeriod(tx, run);
 
       return {
         ...summary,
@@ -706,6 +688,12 @@ export class PayrollRunsService {
       const run = await this.findRun(tx, m, runId, true);
       if (run.status !== 'borrador' && run.status !== 'calculada')
         throw invalidTransition(run.status, 'calcular');
+
+      if (run.kind === 'decimo') {
+        const results = await decimoPayslips(tx, run, tables, calculate);
+        await this.storeResults(tx, m, userId, run, results);
+        return this.summary(tx, run.id);
+      }
 
       const [company] = await tx
         .select({ riskRate: companies.riskRate })
@@ -806,37 +794,46 @@ export class PayrollRunsService {
         }),
       );
 
-      await tx
-        .delete(payrollLines)
-        .where(eq(payrollLines.payrollRunId, run.id));
-      await tx.insert(payrollLines).values(
-        results.map((r) => ({
-          organizationId: m.organizationId,
-          payrollRunId: run.id,
-          employeeId: r.employeeId,
-          gross: r.totals.gross,
-          deductions: r.totals.deductions,
-          net: r.totals.net,
-          employerCost: r.totals.employerCost,
-          result: r,
-        })),
-      );
-      const tableVersions = Object.assign(
-        {},
-        ...results.map((r) => r.tableVersions),
-      ) as Record<string, string>;
-      await tx
-        .update(payrollRuns)
-        .set({
-          status: 'calculada',
-          tableVersions,
-          calculatedBy: userId,
-          calculatedAt: new Date(),
-          updatedAt: new Date(),
-        })
-        .where(eq(payrollRuns.id, run.id));
+      await this.storeResults(tx, m, userId, run, results);
       return this.summary(tx, run.id);
     });
+  }
+
+  /** Replaces the run's lines with the results and marks it calculated. */
+  private async storeResults(
+    tx: Tx,
+    m: MembershipContext,
+    userId: string,
+    run: RunRow,
+    results: PayslipResult[],
+  ) {
+    await tx.delete(payrollLines).where(eq(payrollLines.payrollRunId, run.id));
+    await tx.insert(payrollLines).values(
+      results.map((r) => ({
+        organizationId: m.organizationId,
+        payrollRunId: run.id,
+        employeeId: r.employeeId,
+        gross: r.totals.gross,
+        deductions: r.totals.deductions,
+        net: r.totals.net,
+        employerCost: r.totals.employerCost,
+        result: r,
+      })),
+    );
+    const tableVersions = Object.assign(
+      {},
+      ...results.map((r) => r.tableVersions),
+    ) as Record<string, string>;
+    await tx
+      .update(payrollRuns)
+      .set({
+        status: 'calculada',
+        tableVersions,
+        calculatedBy: userId,
+        calculatedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(eq(payrollRuns.id, run.id));
   }
 
   /** RR. HH. sends a calculated run to the approver. */
@@ -1045,3 +1042,81 @@ function calculate(run: () => PayslipResult): PayslipResult {
 
 const cents = (amount: string) => Math.round(Number(amount) * 100);
 const centsToAmount = (c: number) => (c / 100).toFixed(2);
+
+/** Period, pay date and cut-off of a regular run (FR-CIC-01, FR-CIC-14). */
+function regularDates(
+  company: { payFrequency: 'quincenal' | 'mensual'; cutoffDays: number },
+  input: Extract<CreatePayrollRunInput, { kind: 'regular' }>,
+) {
+  const period = periodStartingOn(company.payFrequency, input.periodStart);
+  if (!period) {
+    throw fieldError(
+      'periodStart',
+      company.payFrequency === 'quincenal'
+        ? 'Una quincena empieza el día 1 o el 16.'
+        : 'Un período mensual empieza el día 1.',
+    );
+  }
+  if (input.payDate < period.start) {
+    throw fieldError(
+      'payDate',
+      'La fecha de pago no puede ser anterior al período.',
+    );
+  }
+  const cutoffDate =
+    input.cutoffDate ??
+    defaultCutoff(period, input.payDate, company.cutoffDays);
+  if (cutoffDate < period.start || cutoffDate > period.end) {
+    throw fieldError(
+      'cutoffDate',
+      `El corte debe estar dentro del período, del ${shortDate(period.start)} al ${shortDate(period.end)}.`,
+    );
+  }
+  if (cutoffDate > input.payDate) {
+    throw fieldError(
+      'cutoffDate',
+      'El corte no puede ser después de la fecha de pago.',
+    );
+  }
+  return {
+    periodStart: period.start,
+    periodEnd: period.end,
+    payDate: input.payDate,
+    cutoffDate,
+  };
+}
+
+/**
+ * A décimo partida's window from the legal table (FR-DTM-01); paid on its
+ * legal date unless another is given, never before the window ends.
+ */
+function decimoDates(
+  tables: LegalTables | null,
+  input: Extract<CreatePayrollRunInput, { kind: 'decimo' }>,
+) {
+  let window;
+  try {
+    window = partidaWindow(tables as LegalTables, input.year, input.partida);
+  } catch (err) {
+    if (err instanceof LegalTableError)
+      throw fieldError(
+        'year',
+        `No hay tabla de décimo vigente para ${input.year}.`,
+      );
+    throw err;
+  }
+  const payDate = input.payDate ?? window.payDate;
+  if (payDate < window.to) {
+    throw fieldError(
+      'payDate',
+      `El décimo se paga después de cerrar la partida, el ${shortDate(window.to)} o más tarde.`,
+    );
+  }
+  return {
+    periodStart: window.from,
+    periodEnd: window.to,
+    payDate,
+    // Décimo runs have no novedades: the cut-off is the window's end.
+    cutoffDate: window.to,
+  };
+}

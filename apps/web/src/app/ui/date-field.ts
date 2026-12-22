@@ -2,12 +2,14 @@ import {
   afterNextRender,
   Component,
   computed,
+  effect,
   ElementRef,
   forwardRef,
   inject,
   Injector,
   input,
   signal,
+  untracked,
 } from '@angular/core';
 import {
   ControlValueAccessor,
@@ -534,6 +536,15 @@ export class DateField implements ControlValueAccessor, Validator {
   private onChange: (v: string) => void = () => undefined;
   private onTouched: () => void = () => undefined;
   private onValidatorChange: () => void = () => undefined;
+  /**
+   * A new min or max can make the same date valid or not (the period moved
+   * with it): the form checks it again instead of keeping the old verdict.
+   */
+  private readonly revalidate = effect(() => {
+    this.min();
+    this.max();
+    untracked(() => this.onValidatorChange());
+  });
 
   // ControlValueAccessor
   writeValue(iso: string | null): void {

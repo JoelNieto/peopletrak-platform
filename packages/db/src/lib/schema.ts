@@ -324,6 +324,10 @@ export const payrollRuns = pgTable(
     uniqueIndex('payroll_runs_regular_period_uq')
       .on(t.organizationId, t.companyId, t.periodStart)
       .where(sql`kind = 'regular' and adjusts_run_id is null`),
+    // One décimo run per company and partida (FR-DTM-01).
+    uniqueIndex('payroll_runs_decimo_partida_uq')
+      .on(t.organizationId, t.companyId, t.periodStart)
+      .where(sql`kind = 'decimo' and adjusts_run_id is null`),
   ],
 );
 

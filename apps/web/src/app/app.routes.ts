@@ -151,6 +151,15 @@ export const appRoutes: Route[] = [
           ),
       },
       {
+        path: 'planillas/decimo/nueva',
+        title: 'Planilla de décimo · Peopletrak',
+        canActivate: [companyGuard, permissionGuard('planilla.preparar')],
+        loadComponent: () =>
+          import('./planillas/nuevo-decimo.page').then(
+            (m) => m.NuevoDecimoPage,
+          ),
+      },
+      {
         path: 'planillas/:id',
         title: 'Planilla · Peopletrak',
         canActivate: [companyGuard, permissionGuard('reportes.ver')],

@@ -24,7 +24,7 @@ import {
   STATUS_BADGE,
   STATUS_LABEL,
   lineBreakdown,
-  periodName,
+  runName,
   periodRange,
 } from '../core/payroll';
 import { SessionStore, toUserFacing } from '../core/session.store';
@@ -236,7 +236,11 @@ const timeFmt = new Intl.DateTimeFormat('es-PA', {
           <pt-empty-state
             icon="payroll"
             title="Todavía no está calculada"
-            text="Al calcularla, Peopletrak toma a los colaboradores activos en el período con su salario vigente y sus novedades, y aplica CSS, Seguro Educativo e ISR."
+            [text]="
+              r.kind === 'decimo'
+                ? 'Al calcularla, Peopletrak suma los ingresos computables de cada colaborador en las planillas aprobadas de la partida, los divide entre 12 y aplica la CSS del décimo e ISR, sin Seguro Educativo.'
+                : 'Al calcularla, Peopletrak toma a los colaboradores activos en el período con su salario vigente y sus novedades, y aplica CSS, Seguro Educativo e ISR.'
+            "
           >
             @if (canPrepare()) {
               <button
@@ -1066,7 +1070,11 @@ export class PlanillaPage {
   /** Novedades can still change: a draft or calculated run, and permission to prepare it. */
   protected readonly noveltiesEditable = computed(() => {
     const s = this.run()?.status;
-    return this.canPrepare() && (s === 'borrador' || s === 'calculada');
+    return (
+      this.canPrepare() &&
+      this.run()?.kind === 'regular' &&
+      (s === 'borrador' || s === 'calculada')
+    );
   });
 
   private readonly url = computed(() => `/api/v1/payroll-runs/${this.id()}`);
@@ -1086,7 +1094,7 @@ export class PlanillaPage {
 
   protected readonly title = computed(() => {
     const r = this.run();
-    return r ? periodName(r.frequency, r.periodStart) : '';
+    return r ? runName(r) : '';
   });
   protected readonly range = computed(() => {
     const r = this.run();

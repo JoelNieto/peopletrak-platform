@@ -619,6 +619,28 @@ describe('PlanillaPage', () => {
     expect(el.querySelector('.how')).toBeNull();
   });
 
+  it('names a décimo run by its partida and takes no novedades (FR-DTM-01)', async () => {
+    const { el } = await open(
+      run('borrador', {
+        kind: 'decimo',
+        periodStart: '2026-08-16',
+        periodEnd: '2026-12-15',
+        cutoffDate: '2026-12-15',
+        lines: [],
+        novelties: [],
+        alertCount: 0,
+      }),
+    );
+    expect(text(query(el, 'h1'))).toBe('Décimo tercer mes · 3ª partida 2026');
+    expect(text(query(el, '.pt-page-subtitle'))).toContain(
+      'Período 16 ago – 15 dic 2026',
+    );
+    expect(el.querySelector('pt-novedades')).toBeNull();
+    expect(text(query(el, 'pt-empty-state'))).toContain(
+      'los divide entre 12 y aplica la CSS del décimo e ISR, sin Seguro Educativo',
+    );
+  });
+
   it('tells a load failure apart from a missing run', async () => {
     TestBed.configureTestingModule({
       providers: [
