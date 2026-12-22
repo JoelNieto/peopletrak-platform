@@ -752,8 +752,11 @@ describe('PlanillaPage', () => {
         ]),
         { status: 409, statusText: 'Conflict' },
       );
-      await new Promise((r) => setTimeout(r, 10));
-      await settle();
+      // jsdom reads the error Blob with a FileReader: wait until it's shown.
+      await vi.waitFor(async () => {
+        await settle();
+        expect(el.querySelector('#download-error')).not.toBeNull();
+      });
       expect(text(query(el, '#download-error'))).toBe(
         'Sin cuenta bancaria: María Pérez.',
       );
