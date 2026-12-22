@@ -1,18 +1,26 @@
 /**
  * Banks available for employee accounts and the ACH file. Codes are stable
- * identifiers stored in the database; ACH routing details per bank are added
- * with each bank's layout (PRD: "Layouts de ACH como datos por banco").
+ * identifiers stored in the database.
+ *
+ * `achRoute` is the bank's routing number (número de ruta) in ACH Panamá,
+ * which the ACH file uses to send each payment to the right bank.
+ * **To verify** against the current ACH Panamá list before the first real
+ * payment (FRD-08, open question #30): while `ACH_ROUTES_VERIFIED` is false,
+ * the app says so where the file is downloaded.
  */
 export const BANKS = [
-  { code: 'BANCO_GENERAL', name: 'Banco General' },
-  { code: 'BANISTMO', name: 'Banistmo' },
-  { code: 'BAC', name: 'BAC Credomatic' },
-  { code: 'BANCO_NACIONAL', name: 'Banco Nacional de Panamá' },
-  { code: 'CAJA_AHORROS', name: 'Caja de Ahorros' },
-  { code: 'GLOBAL_BANK', name: 'Global Bank' },
-  { code: 'MULTIBANK', name: 'Multibank' },
-  { code: 'CREDICORP', name: 'Credicorp Bank' },
+  { code: 'BANCO_GENERAL', name: 'Banco General', achRoute: '71' },
+  { code: 'BANISTMO', name: 'Banistmo', achRoute: '26' },
+  { code: 'BAC', name: 'BAC Credomatic', achRoute: '1384' },
+  { code: 'BANCO_NACIONAL', name: 'Banco Nacional de Panamá', achRoute: '13' },
+  { code: 'CAJA_AHORROS', name: 'Caja de Ahorros', achRoute: '770' },
+  { code: 'GLOBAL_BANK', name: 'Global Bank', achRoute: '1151' },
+  { code: 'MULTIBANK', name: 'Multibank', achRoute: '372' },
+  { code: 'CREDICORP', name: 'Credicorp Bank', achRoute: '1106' },
 ] as const;
+
+/** False until someone checks `achRoute` against ACH Panamá's list. */
+export const ACH_ROUTES_VERIFIED = false;
 
 export type BankCode = (typeof BANKS)[number]['code'];
 

@@ -13,7 +13,7 @@ Los módulos del PRD que aún no se construyen también tienen su FRD, marcado *
 | [FRD-05](FRD-05-ciclo-de-planilla.md)        | Ciclo de planilla, novedades, ajustes y planilla de décimo                     | En construcción (ciclo regular, novedades y fecha de corte en API y pantallas; préstamos, ajustes y décimo pendientes)                                                |
 | [FRD-06](FRD-06-vacaciones-y-ausencias.md)   | Vacaciones y ausencias                                                         | Pendiente                                                                                                                                                             |
 | [FRD-07](FRD-07-liquidaciones.md)            | Liquidaciones e indemnizaciones                                                | Pendiente                                                                                                                                                             |
-| [FRD-08](FRD-08-comprobantes-ach-y-sipe.md)  | Salidas: comprobantes, ACH, SIPE y reportes                                    | Pendiente                                                                                                                                                             |
+| [FRD-08](FRD-08-comprobantes-ach-y-sipe.md)  | Salidas: comprobantes, ACH, SIPE y reportes                                    | Parcial: comprobantes PDF/ZIP y archivo ACH genérico; SIPE y reportes pendientes                                                                                      |
 | [FRD-09](FRD-09-campo-de-fecha.md)           | Campo de fecha: escribir y elegir fechas en formato panameño                   | Implementado (falta prueba con lector de pantalla)                                                                                                                    |
 
 ## Convenciones
@@ -28,4 +28,4 @@ Los módulos del PRD que aún no se construyen también tienen su FRD, marcado *
 
 Actualiza el FRD del módulo en el mismo commit que cambia su comportamiento: estado, reglas y verificación. Si una regla legal cambia (tasas, tramos, fechas), el cambio va a las tablas legales y a la suite de casos legales, y el FRD-03 solo cambia si cambia el **método**.
 
-_Última actualización: 20 dic 2026._
+_Última actualización: 21 dic 2026_

@@ -644,4 +644,103 @@ describe('PlanillaPage', () => {
       'No pudimos cargar la planilla. Intenta de nuevo.',
     );
   });
+
+  describe('payment files (FRD-08)', () => {
+    let saved: string[];
+    beforeEach(() => {
+      saved = [];
+      globalThis.URL.createObjectURL = vi.fn(() => 'blob:x');
+      globalThis.URL.revokeObjectURL = vi.fn();
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(
+        function (this: HTMLAnchorElement) {
+          saved.push(this.download);
+        },
+      );
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    const flushFile = async (
+      settle: () => Promise<void>,
+      path: string,
+      name: string,
+    ) => {
+      ctrl.expectOne(`${URL}${path}`).flush(new Blob(['x']), {
+        headers: { 'Content-Disposition': `attachment; filename="${name}"` },
+      });
+      await new Promise((r) => setTimeout(r));
+      await settle();
+    };
+
+    it('appear only once the run is approved (RN-SAL-01)', async () => {
+      for (const status of ['calculada', 'en_revision'] as const) {
+        const { el } = await open(run(status), [
+          'planilla.aprobar',
+          'reportes.ver',
+        ]);
+        expect(el.querySelector('.pay-files')).toBeNull();
+        ctrl.verify();
+        TestBed.resetTestingModule();
+      }
+      const { el } = await open(run('aprobada'), [
+        'planilla.aprobar',
+        'reportes.ver',
+      ]);
+      expect(text(query(el, '.pay-files'))).toContain('Archivos de pago');
+      expect(el.querySelector('#descargar-comprobantes')).toBeTruthy();
+      expect(el.querySelector('#descargar-ach')).toBeTruthy();
+    });
+
+    it('keeps the ACH file to who approves runs', async () => {
+      const { el } = await open(run('pagada', { paidAt: '2026-12-15' }), [
+        'reportes.ver',
+      ]);
+      expect(el.querySelector('#descargar-comprobantes')).toBeTruthy();
+      expect(el.querySelector('#descargar-ach')).toBeNull();
+      expect(text(query(el, '.pay-files'))).not.toContain('ACH');
+    });
+
+    it('downloads the payslips ZIP and one payslip from the line detail', async () => {
+      const { el, settle } = await open(run('aprobada'), ['reportes.ver']);
+      query<HTMLButtonElement>(el, '#descargar-comprobantes').click();
+      await settle();
+      expect(text(query(el, '#descargar-comprobantes'))).toBe('Preparando…');
+      await flushFile(settle, '/payslips', 'comprobantes-x.zip');
+      expect(text(query(el, '#descargar-comprobantes'))).toBe(
+        'Comprobantes (ZIP)',
+      );
+
+      query<HTMLButtonElement>(el, '.row-btn').click();
+      await settle();
+      query<HTMLButtonElement>(el, '#descargar-comprobante').click();
+      await settle();
+      await flushFile(settle, '/payslips/e1', 'x-maria.pdf');
+      expect(saved).toEqual(['comprobantes-x.zip', 'x-maria.pdf']);
+    });
+
+    it("downloads the ACH file, or says why it can't", async () => {
+      const { el, settle } = await open(run('aprobada'));
+      query<HTMLButtonElement>(el, '#descargar-ach').click();
+      await settle();
+      ctrl.expectOne(`${URL}/ach`).flush(
+        new Blob([
+          JSON.stringify({
+            code: 'ACH_MISSING_ACCOUNTS',
+            message: 'Sin cuenta bancaria: María Pérez.',
+          }),
+        ]),
+        { status: 409, statusText: 'Conflict' },
+      );
+      await new Promise((r) => setTimeout(r, 10));
+      await settle();
+      expect(text(query(el, '#download-error'))).toBe(
+        'Sin cuenta bancaria: María Pérez.',
+      );
+
+      query<HTMLButtonElement>(el, '#descargar-ach').click();
+      await settle();
+      expect(el.querySelector('#download-error')).toBeNull();
+      await flushFile(settle, '/ach', 'ach-x.csv');
+      expect(saved).toEqual(['ach-x.csv']);
+    });
+  });
 });
