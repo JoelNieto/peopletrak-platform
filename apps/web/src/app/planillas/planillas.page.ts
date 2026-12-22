@@ -218,8 +218,11 @@ export class PlanillasPage {
   protected readonly badge = STATUS_BADGE;
 
   protected readonly company = this.session.activeCompany;
-  protected readonly canPrepare = computed(() =>
-    this.session.can('planilla.preparar'),
+  /** Not in an archived company: it is read-only (FR-EMP-13). */
+  protected readonly canPrepare = computed(
+    () =>
+      this.session.can('planilla.preparar') &&
+      !this.session.activeCompany()?.archivedAt,
   );
 
   protected readonly runs = httpResource<

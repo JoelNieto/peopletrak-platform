@@ -45,7 +45,12 @@ export class SessionStore {
   );
 
   readonly me = this._me.asReadonly();
+  /** Every company, archived ones included (settings, reports). */
   readonly companies = this._companies.asReadonly();
+  /** The companies to work in: the selector leaves archived ones out (#28). */
+  readonly activeCompanies = computed(() =>
+    (this._companies() ?? []).filter((c) => !c.archivedAt),
+  );
   readonly isSignedIn = computed(() => this.tokens.token() !== null);
 
   /** The MVP works in one organization at a time: the first membership. */
@@ -61,10 +66,17 @@ export class SessionStore {
       this._me()?.user.twoFactorEnabled === false,
   );
 
+  /**
+   * The chosen company, even archived (to look at its runs), else the first
+   * one not archived, else the first (all archived).
+   */
   readonly activeCompany = computed<Company | null>(() => {
     const list = this._companies() ?? [];
     return (
-      list.find((c) => c.id === this._activeCompanyId()) ?? list[0] ?? null
+      list.find((c) => c.id === this._activeCompanyId()) ??
+      list.find((c) => !c.archivedAt) ??
+      list[0] ??
+      null
     );
   });
 

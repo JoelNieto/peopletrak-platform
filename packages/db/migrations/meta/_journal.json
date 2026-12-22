@@ -92,6 +92,13 @@
       "when": 1797815544289,
       "tag": "0012_company_logo_key",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797817485097,
+      "tag": "0013_archive_company",
+      "breakpoints": true
     }
   ]
 }

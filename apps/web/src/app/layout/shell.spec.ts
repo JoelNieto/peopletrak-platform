@@ -4,7 +4,7 @@ import {
   HttpTestingController,
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import type { Company, Me, Membership } from '../core/api.types';
@@ -24,6 +24,9 @@ describe('Shell', () => {
     me,
     membership,
     companies,
+    activeCompanies: computed(() =>
+      (companies() ?? []).filter((c) => !c.archivedAt),
+    ),
     activeCompany,
     can: (p: string) => permissions.includes(p),
     loadCompanies: vi.fn(),
@@ -163,6 +166,30 @@ describe('Shell', () => {
     const manage = query<HTMLAnchorElement>(el, '.company-picker-manage');
     expect(text(manage)).toBe('Administrar empresas');
     expect(manage.getAttribute('href')).toBe('/configuracion/empresas');
+  });
+
+  it('leaves archived companies out, unless it is the one being looked at (#28)', async () => {
+    const old = { ...co('a', 'Brisas'), archivedAt: '2026-12-20T10:00:00Z' };
+    const { fixture, el } = await open({ list: [old, co('b', 'Sol')] });
+    activeCompany.set(co('b', 'Sol'));
+    fixture.detectChanges();
+    const names = () =>
+      [...el.querySelectorAll('.company-option-name')].map((n) => text(n));
+    expect(names()).toEqual(['Sol']);
+    expect(el.querySelector('.archived-note')).toBeNull();
+
+    activeCompany.set(old);
+    fixture.detectChanges();
+    expect(names()).toEqual(['Brisas', 'Sol']);
+    expect(text(query(el, '#empresa-activa .company-switcher-label'))).toBe(
+      'Empresa archivada',
+    );
+    expect(text(query(el, '.company-option-meta'))).toBe(
+      'Archivada · solo consulta',
+    );
+    expect(text(query(el, '.archived-note'))).toBe(
+      'Brisas está archivada: puedes consultar sus planillas y colaboradores, pero no cambiarlos.',
+    );
   });
 
   it('offers to manage companies only to who can', async () => {

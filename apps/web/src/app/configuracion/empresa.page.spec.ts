@@ -3,8 +3,9 @@ import {
   HttpTestingController,
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { button, query } from '../../testing/dom';
 import type { CompanyDetail } from '../core/api.types';
 import { SessionStore } from '../core/session.store';
@@ -32,7 +33,9 @@ function company(over: Partial<CompanyDetail> = {}): CompanyDetail {
     activeEmployeeCount: 1,
     payrollRunCount: 0,
     approvedRunCount: 0,
+    unpaidRunCount: 0,
     logoVersion: null,
+    archivedAt: null,
     logoUploads: true,
     createdAt: '2026-12-01T10:00:00Z',
     updatedAt: '2026-12-01T10:00:00Z',
@@ -43,12 +46,18 @@ function company(over: Partial<CompanyDetail> = {}): CompanyDetail {
 describe('EmpresaPage', () => {
   let ctrl: HttpTestingController;
   const loadCompanies = vi.fn(async () => []);
+  const selectCompany = vi.fn();
+  const activeCompany = signal<{ id: string } | null>(null);
+  const activeCompanies = signal<{ id: string }[]>([]);
 
   async function open(
     detail: CompanyDetail,
     inputs: Record<string, string> = {},
   ) {
     loadCompanies.mockClear();
+    selectCompany.mockClear();
+    activeCompany.set(null);
+    activeCompanies.set([]);
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
@@ -56,7 +65,13 @@ describe('EmpresaPage', () => {
         provideHttpClientTesting(),
         {
           provide: SessionStore,
-          useValue: { loadCompanies, can: () => true },
+          useValue: {
+            loadCompanies,
+            selectCompany,
+            activeCompany,
+            activeCompanies,
+            can: () => true,
+          },
         },
       ],
     });
@@ -240,5 +255,124 @@ describe('EmpresaPage', () => {
     expect(text(query(el, '[role="status"]'))).toBe('Guardamos el logo.');
     expect(value('phone')).toBe('+507 300-1000');
     expect(button(el, 'Cambiar logo')).toBeTruthy();
+  });
+
+  const dialogOf = (el: HTMLElement) => {
+    const dialog = query<HTMLDialogElement>(el, 'dialog');
+    dialog.showModal = () => dialog.setAttribute('open', '');
+    dialog.close = () => dialog.removeAttribute('open');
+    return dialog;
+  };
+  const flushTicks = async () => {
+    await new Promise((r) => setTimeout(r));
+    await Promise.resolve();
+  };
+
+  it('says what stops archiving a company still in use (FR-EMP-13)', async () => {
+    const { el } = await open(
+      company({ activeEmployeeCount: 3, unpaidRunCount: 1 }),
+    );
+    const archive = button(el, 'Archivar empresa');
+    expect(archive.disabled).toBe(true);
+    expect(archive.getAttribute('aria-describedby')).toBe('archive-blockers');
+    expect(
+      [...el.querySelectorAll('#archive-blockers li')].map((li) => text(li)),
+    ).toEqual([
+      'Tiene 3 colaboradores activos: liquídalos o trasládalos primero.',
+      'Tiene 1 planilla sin pagar: págalas o elimínalas primero.',
+    ]);
+  });
+
+  it('archives after confirming, and moves the app off it when it was in use', async () => {
+    const { el, settle } = await open(
+      company({ activeEmployeeCount: 0, unpaidRunCount: 0 }),
+    );
+    const dialog = dialogOf(el);
+    activeCompany.set({ id: 'c1' });
+    activeCompanies.set([{ id: 'c2' }]);
+    const archive = button(el, 'Archivar empresa');
+    expect(archive.disabled).toBe(false);
+    archive.click();
+    await settle();
+    expect(dialog.hasAttribute('open')).toBe(true);
+    expect(text(query(dialog, 'h2'))).toBe(
+      '¿Archivar Comercial Las Brisas, S.A.?',
+    );
+    button(dialog, 'Archivar empresa').click();
+    const req = ctrl.expectOne(`${URL}/archive`);
+    expect(req.request.method).toBe('POST');
+    req.flush({ data: company({ archivedAt: '2026-12-20T15:00:00Z' }) });
+    await flushTicks();
+    ctrl.expectOne(URL).flush({
+      data: company({
+        activeEmployeeCount: 0,
+        archivedAt: '2026-12-20T15:00:00Z',
+      }),
+    });
+    await settle();
+    expect(dialog.hasAttribute('open')).toBe(false);
+    expect(text(query(el, '[role="status"]'))).toBe(
+      'Archivamos la empresa. Ya no aparece en el selector.',
+    );
+    expect(loadCompanies).toHaveBeenCalledWith(true);
+    expect(selectCompany).toHaveBeenCalledWith('c2');
+  });
+
+  it('shows the API reason when archiving is refused', async () => {
+    const { el, settle } = await open(
+      company({ activeEmployeeCount: 0, unpaidRunCount: 0 }),
+    );
+    dialogOf(el);
+    button(el, 'Archivar empresa').click();
+    await settle();
+    button(query(el, 'dialog'), 'Archivar empresa').click();
+    ctrl.expectOne(`${URL}/archive`).flush(
+      {
+        code: 'COMPANY_HAS_OPEN_RUNS',
+        message:
+          'La empresa tiene 1 planilla sin pagar: págalas o elimínalas antes de archivarla.',
+      },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await flushTicks();
+    ctrl.expectOne(URL).flush({ data: company({ unpaidRunCount: 1 }) });
+    await settle();
+    expect(text(query(el, '.archive-card [role="alert"]'))).toBe(
+      'La empresa tiene 1 planilla sin pagar: págalas o elimínalas antes de archivarla.',
+    );
+    expect(selectCompany).not.toHaveBeenCalled();
+  });
+
+  it('shows an archived company read-only, with its runs and reactivation at hand', async () => {
+    const { el, settle } = await open(
+      company({ archivedAt: '2026-12-20T15:00:00Z' }),
+    );
+    expect(text(query(el, '#archivada .pt-alert-title'))).toBe(
+      'Archivada el 20 dic 2026',
+    );
+    expect(query<HTMLInputElement>(el, '#legalName').disabled).toBe(true);
+    expect(el.textContent).not.toContain('Guardar cambios');
+    expect(el.querySelector('.archive-card')).toBeNull();
+    // No logo changes either.
+    expect(el.textContent).not.toContain('Subir logo');
+
+    const router = TestBed.inject(Router);
+    const go = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    button(el, 'Ver sus planillas').click();
+    await settle();
+    expect(selectCompany).toHaveBeenCalledWith('c1');
+    expect(go).toHaveBeenCalledWith('/planillas');
+
+    button(el, 'Reactivar empresa').click();
+    const req = ctrl.expectOne(`${URL}/unarchive`);
+    req.flush({ data: company() });
+    await flushTicks();
+    ctrl.expectOne(URL).flush({ data: company() });
+    await settle();
+    expect(text(query(el, '[role="status"]'))).toBe(
+      'Reactivamos la empresa. Ya puedes hacer cambios.',
+    );
+    expect(query<HTMLInputElement>(el, '#legalName').disabled).toBe(false);
+    expect(el.querySelector('#archivada')).toBeNull();
   });
 });
