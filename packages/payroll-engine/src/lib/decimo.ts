@@ -162,6 +162,25 @@ export function calculateDecimoPartida(
   };
 }
 
+/**
+ * Earnings that are not salary for the décimo: a bonus the CSS doesn't treat
+ * as salary (#25). Everything else the regular payslip pays counts (salary,
+ * overtime, bonuses); provisional until the labor advisor confirms (#33).
+ */
+export const DECIMO_EXCLUDED_EARNINGS: readonly string[] = [
+  'BONIFICACION_EXENTA',
+];
+
+/** The computable earnings of a regular payslip, for its décimo partida. */
+export function decimoComputable(result: PayslipResult): Amount {
+  return result.lines
+    .filter(
+      (l) => l.kind === 'earning' && !DECIMO_EXCLUDED_EARNINGS.includes(l.code),
+    )
+    .reduce((sum, l) => sum.add(l.amount), Dec.ZERO)
+    .toFixed2();
+}
+
 /** Accrued décimo liability for the current window: computable earnings so far ÷ divisor. */
 export function decimoProvision(
   computableEarningsToDate: Amount,

@@ -8,6 +8,7 @@
  */
 import {
   calculateDecimoPartida,
+  decimoComputable,
   decimoWindow,
   decimoWindowFor,
 } from './decimo';
@@ -332,6 +333,39 @@ describe('prorrateo y alertas', () => {
 });
 
 describe('décimo tercer mes', () => {
+  it('counts salary, overtime and bonuses, not an exempt bonus (#33)', () => {
+    const r = calculateRegularPayslip(
+      {
+        employeeId: 'e1',
+        monthlySalary: '1850',
+        frequency: 'quincenal',
+        period: {
+          start: '2026-12-01',
+          end: '2026-12-15',
+          payDate: '2026-12-15',
+        },
+        extraEarnings: [
+          { code: 'HE_DIURNA', label: 'Horas extra', amount: '40.00' },
+          { code: 'BONIFICACION', label: 'Bono', amount: '100.00' },
+          {
+            code: 'BONIFICACION_EXENTA',
+            label: 'Reparto',
+            amount: '500.00',
+            subjectToCss: false,
+            subjectToSe: false,
+          },
+        ],
+        otherDeductions: [
+          { code: 'DESCUENTO', label: 'Adelanto', amount: '50.00' },
+        ],
+        employerRiskRate: '0.98',
+      },
+      PANAMA_TABLES,
+    );
+    // 925.00 + 40.00 + 100.00; deductions and employer lines never count.
+    expect(decimoComputable(r)).toBe('1065.00');
+  });
+
   it('3ª partida 2026 window', () => {
     expect(decimoWindow(2026, 3, PANAMA_TABLES.decimo[0].data)).toEqual({
       partida: 3,

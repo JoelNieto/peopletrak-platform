@@ -13,6 +13,27 @@ const MONTHS = [
   'diciembre',
 ];
 
+const ORDINAL = ['1ª', '2ª', '3ª'];
+
+/**
+ * A run's name: «1ª quincena de enero 2027», «Enero 2027», or for a décimo
+ * run «Décimo tercer mes · 3ª partida 2026» (partidas end in April, August
+ * and December).
+ */
+export function runName(run: {
+  kind: 'regular' | 'decimo';
+  frequency: 'quincenal' | 'mensual';
+  periodStart: string;
+  periodEnd: string;
+}): string {
+  if (run.kind === 'decimo') {
+    const [y, m] = run.periodEnd.split('-').map(Number);
+    const partida = m <= 4 ? 0 : m <= 8 ? 1 : 2;
+    return `Décimo tercer mes · ${ORDINAL[partida]} partida ${y}`;
+  }
+  return periodName(run.frequency, run.periodStart);
+}
+
 /** «1ª quincena de enero 2027», or «Enero 2027» for a monthly run. */
 export function periodName(
   frequency: 'quincenal' | 'mensual',

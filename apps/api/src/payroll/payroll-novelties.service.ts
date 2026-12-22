@@ -140,6 +140,12 @@ export class PayrollNoveltiesService {
       .for('update');
     if (!run || (m.companyIds && !m.companyIds.includes(run.companyId)))
       throw runNotFound();
+    if (run.kind === 'decimo')
+      throw new ConflictException({
+        code: 'NOVELTIES_NOT_ALLOWED',
+        message:
+          'La planilla de décimo no lleva novedades: regístralas en la planilla regular.',
+      });
     const locked = LOCKED_MESSAGE[run.status];
     if (locked)
       throw new ConflictException({

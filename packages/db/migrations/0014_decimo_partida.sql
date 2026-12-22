@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "payroll_runs_decimo_partida_uq" ON "payroll_runs" USING btree ("organization_id","company_id","period_start") WHERE kind = 'decimo' and adjusts_run_id is null;

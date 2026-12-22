@@ -36,7 +36,7 @@ import {
   type ObjectStorage,
 } from '../../storage/object-storage';
 import { runNotFound } from '../payroll-runs.service';
-import { cents, fmtBalboas, periodName, slug } from './labels';
+import { cents, fmtBalboas, runName, slug } from './labels';
 import { type PayslipDoc, renderPayslips } from './payslip-pdf';
 
 export interface OutputFile {
@@ -128,7 +128,10 @@ export class PayrollOutputsService {
           'Agrega la cuenta de la empresa en Configuración › Empresas para generar el archivo ACH.',
       });
     }
-    const reference = `Planilla ${periodName(run.frequency, run.periodStart)}`;
+    const reference =
+      run.kind === 'decimo'
+        ? runName(run).replace('Décimo tercer mes ·', 'Decimo')
+        : `Planilla ${runName(run)}`;
     const payable = rows.filter((r) => cents(r.line.net) !== 0);
     const negative = payable.filter((r) => cents(r.line.net) < 0);
     if (negative.length) {
@@ -248,7 +251,7 @@ export class PayrollOutputsService {
       company.logoKey && this.storage
         ? await this.storage.get(company.logoKey)
         : null;
-    const name = periodName(run.frequency, run.periodStart);
+    const name = runName(run);
     return rows.map(({ line, employee: e }) => {
       const result = line.result as PayslipResult;
       const bank = BANKS.find((b) => b.code === e.bankCode);
@@ -291,9 +294,12 @@ export class PayrollOutputsService {
     });
   }
 
-  /** «155678912-2019-2027-01-16»: the company and the period. */
+  /** «155678912-2-2019-2027-01-16»: the company and the period. */
   private fileStem(run: RunRow, company: CompanyRow): string {
-    return `${slug(company.ruc)}-${run.periodStart}`;
+    // A décimo window starts on the 16th, like a regular quincena: say which.
+    return run.kind === 'decimo'
+      ? `${slug(company.ruc)}-decimo-${run.periodEnd}`
+      : `${slug(company.ruc)}-${run.periodStart}`;
   }
 }
 

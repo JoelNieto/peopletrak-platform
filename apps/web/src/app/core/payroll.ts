@@ -42,11 +42,57 @@ export function periodName(frequency: Frequency, start: string): string {
   return `${d === 1 ? '1ª' : '2ª'} quincena de ${month} ${y}`;
 }
 
-/** «1–15 dic 2026»; across months is not possible, so one month name is enough. */
+/** «1–15 dic 2026»; a décimo window crosses months: «16 ago – 15 dic 2026». */
 export function periodRange(start: string, end: string): string {
-  const [y, m, d1] = start.split('-').map(Number);
-  const d2 = Number(end.split('-')[2]);
-  return `${d1}–${d2} ${MONTH_NAMES[m - 1].slice(0, 3)} ${y}`;
+  const [y1, m1, d1] = start.split('-').map(Number);
+  const [y2, m2, d2] = end.split('-').map(Number);
+  const mon = (m: number) => MONTH_NAMES[m - 1].slice(0, 3);
+  if (y1 === y2 && m1 === m2) return `${d1}–${d2} ${mon(m1)} ${y1}`;
+  if (y1 === y2) return `${d1} ${mon(m1)} – ${d2} ${mon(m2)} ${y2}`;
+  return `${d1} ${mon(m1)} ${y1} – ${d2} ${mon(m2)} ${y2}`;
+}
+
+const ORDINAL = ['1ª', '2ª', '3ª'] as const;
+
+/** A décimo tercer mes partida: the earnings window and the legal pay date. */
+export interface DecimoPartida {
+  year: number;
+  partida: 1 | 2 | 3;
+  start: string;
+  end: string;
+  payDate: string;
+}
+
+/**
+ * The three partidas paid in `year` (PRD «Décimo tercer mes»): 16 dic – 15 abr,
+ * 16 abr – 15 ago and 16 ago – 15 dic, each paid on its last day. The API
+ * takes them from the legal table; the screen only lists them.
+ */
+export function decimoPartidas(year: number): DecimoPartida[] {
+  return [
+    { partida: 1, start: `${year - 1}-12-16`, end: `${year}-04-15` },
+    { partida: 2, start: `${year}-04-16`, end: `${year}-08-15` },
+    { partida: 3, start: `${year}-08-16`, end: `${year}-12-15` },
+  ].map((p) => ({ ...p, year, payDate: p.end }) as DecimoPartida);
+}
+
+/** «Décimo tercer mes · 3ª partida 2026». */
+export function decimoName(p: Pick<DecimoPartida, 'year' | 'partida'>): string {
+  return `Décimo tercer mes · ${ORDINAL[p.partida - 1]} partida ${p.year}`;
+}
+
+/** A run's name, regular or décimo (whose window ends in Apr, Aug or Dec). */
+export function runName(r: {
+  kind: 'regular' | 'decimo';
+  frequency: Frequency;
+  periodStart: string;
+  periodEnd: string;
+}): string {
+  if (r.kind === 'decimo') {
+    const [y, m] = r.periodEnd.split('-').map(Number);
+    return decimoName({ year: y, partida: m <= 4 ? 1 : m <= 8 ? 2 : 3 });
+  }
+  return periodName(r.frequency, r.periodStart);
 }
 
 /** The period that contains `iso`, as the API defines it (day 1/16, or the month). */
@@ -92,7 +138,8 @@ export function lineBreakdown(line: PayrollRunLine) {
     line.result.lines
       .filter((l) => l.code === code && l.kind === 'deduction')
       .reduce((sum, l) => sum + Number(l.amount), 0);
-  const css = amount('CSS');
+  // A décimo payslip has its own CSS line and no Seguro Educativo.
+  const css = amount('CSS') + amount('CSS_DECIMO');
   const se = amount('SE');
   const isr = amount('ISR');
   const other = Math.max(0, Number(line.deductions) - css - se - isr);

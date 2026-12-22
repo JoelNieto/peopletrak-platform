@@ -16,7 +16,7 @@ import { fmtBalboas, fmtDate, fmtInt } from '../core/format';
 import {
   STATUS_BADGE,
   STATUS_LABEL,
-  periodName,
+  runName,
   periodRange,
 } from '../core/payroll';
 import { SessionStore } from '../core/session.store';
@@ -41,9 +41,17 @@ const PAGE_SIZE = 20;
         }
       </div>
       @if (canPrepare()) {
-        <a class="pt-btn pt-btn-primary" routerLink="/planillas/nueva">
-          <pt-icon name="plus" />Nueva planilla
-        </a>
+        <div class="header-actions">
+          <a
+            class="pt-btn pt-btn-secondary"
+            routerLink="/planillas/decimo/nueva"
+          >
+            Planilla de décimo
+          </a>
+          <a class="pt-btn pt-btn-primary" routerLink="/planillas/nueva">
+            <pt-icon name="plus" />Nueva planilla
+          </a>
+        </div>
       }
     </header>
 
@@ -179,6 +187,11 @@ const PAGE_SIZE = 20;
       gap: var(--space-4);
       flex-wrap: wrap;
     }
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+    }
     .retry {
       margin-left: auto;
       align-self: center;
@@ -246,7 +259,7 @@ export class PlanillasPage {
   });
 
   protected name(r: PayrollRunSummary): string {
-    return periodName(r.frequency, r.periodStart);
+    return runName(r);
   }
 
   protected goTo(page: number) {
