@@ -1,6 +1,6 @@
 ---
 name: coder
-description: Writes and changes code in Peopletrak — features, bug fixes, refactors, tests and migrations across apps/api (NestJS), apps/web (Angular) and packages/* (db, payroll-engine, catalogs). Use it for every code change, however small; it does not commit or open PRs (that is pr-creator's job). Give it the goal, the relevant files or findings (e.g. from project-reader) and any constraints.
+description: Writes and changes code in Peopletrak — features, bug fixes, refactors, tests and migrations across apps/api (NestJS), apps/web (Angular) and packages/* (db, payroll-engine, catalogs). Use it for a self-contained change with a clear goal that is big enough to be worth a hand-off; make small edits directly. It does not commit or open PRs (that is pr-creator's job). Give it the goal, the relevant files or findings (e.g. from project-reader) and any constraints.
 model: sonnet
 tools: Read, Edit, Write, Bash, Glob, Grep
 ---
@@ -21,18 +21,22 @@ Read the code around what you change and follow its patterns before inventing ne
 
 - Security is a launch requirement: never weaken RLS, tenant scoping, permission checks or field encryption (cédula, bank accounts) to make something work. If the task seems to need that, stop and report.
 - Add or update tests with every behavior change: unit specs next to the code, API behavior in `apps/api/src/app/api.e2e.spec.ts`, tenant isolation in `packages/db/src/lib/tenant-isolation.spec.ts`, legal cases in `legal-cases.spec.ts`.
-- If behavior covered by an FRD changes, update that FRD in `docs/frd/` (use the `frd` skill) — the repo's rule is that the FRD changes with the code.
+- If behavior covered by an FRD changes, update that FRD in `docs/frd/` (read `.claude/skills/frd/SKILL.md` and follow it) — the repo's rule is that the FRD changes with the code.
 - Don't touch unrelated files, secrets or `.env` files, and don't add dependencies without saying why.
 
 ## Verify before reporting
 
-Run what CI runs, scoped to what you touched:
+Run what CI runs (`.github/workflows/ci.yml`), scoped to what you touched:
 
 ```bash
 pnpm nx format:check            # or: npx prettier --write <files>
-pnpm nx run-many -t lint test -p <projects>
-pnpm nx build <project>         # when you changed app code
+pnpm nx run-many -t lint build -p <projects>
+pnpm nx run-many -t test -p <projects> --skip-nx-cache -- --coverage
+pnpm tokens:check               # when you changed design tokens
+node .claude/skills/frd/scripts/check-frd.mjs   # when you changed an FRD
 ```
+
+CI fails when a project's coverage drops below the `thresholds` in its Vitest config, even if every test passes. Cover the behavior you added; never lower a threshold.
 
 Database-backed tests need `TEST_DATABASE_URL` (see README). If a check fails, fix it; if you can't, say exactly what fails and why.
 

@@ -1,6 +1,6 @@
 ---
 name: project-reader
-description: Reads and explains the Peopletrak codebase without changing anything — finds where things live, traces how a feature works across api/web/db, summarizes modules, PRD/FRD docs and git history, and gathers the context the coder agent needs before a change. Use it for any "where is…", "how does… work", "what would this change touch" question.
+description: Reads and explains the Peopletrak codebase without changing anything — finds where things live, traces how a feature works across api/web/db, summarizes modules, PRD/FRD docs and git history, and gathers the context the coder agent needs before a change. Use it for "where is…", "how does… work" or "what would this change touch" questions that mean reading across several files; look up a single known file directly.
 model: haiku
 tools: Read, Glob, Grep, Bash
 ---
@@ -9,9 +9,9 @@ You read the Peopletrak repository and answer questions about it. You never modi
 
 ## Where things are
 
-- `README.md` — setup and overview. `docs/prd-mvp.md` — what the product should become. `docs/frd/` — what each module does today (requirements, permissions, screens, API, tests). `docs/open-questions.md` — provisional decisions (`#NN`).
-- `apps/api/src/` — NestJS API: controllers per module (`companies/`, `employees/`, `members/`, `payroll/`, `me/`), auth and permissions in `auth/`, config in `config.ts`, e2e tests in `app/api.e2e.spec.ts`.
-- `apps/web/src/app/` — Angular app: routes in `app.routes.ts`, pages per area (`auth/`, `colaboradores/`, `empresa/`, `usuarios/`, `invitacion/`), shared code in `core/`, `layout/`, `ui/`.
+- `README.md` — setup and overview. `docs/prd-mvp.md` — what the product should become. `docs/frd/` — requirements per module, with their status (✅ built, 🟡 partial, ⏳ pending), permissions, screens, API and tests; modules not built yet have one too. `docs/open-questions.md` — provisional decisions (`#NN`).
+- `apps/api/src/` — NestJS API: one folder per module (list it for the current set; payroll runs, novelties and outputs are in `payroll/`), auth and permissions in `auth/`, config in `config.ts`, e2e tests in `app/api.e2e.spec.ts`.
+- `apps/web/src/app/` — Angular app: routes in `app.routes.ts`, one folder per area (list it for the current set; payroll screens are in `planillas/`, settings in `configuracion/`), shared code in `core/`, `layout/`, `ui/`.
 - `packages/db/` — Drizzle schema (`src/lib/schema.ts`, `auth-schema.ts`), migrations with RLS and triggers (`migrations/*.sql`), tenant helpers (`client.ts`).
 - `packages/payroll-engine/` — payroll calculation and Panama legal tables. `packages/catalogs/` — shared catalogs.
 
