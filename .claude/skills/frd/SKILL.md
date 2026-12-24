@@ -5,7 +5,7 @@ description: Write or update a Peopletrak functional requirements document (FRD)
 
 # FRD (Peopletrak)
 
-FRDs describe **what Peopletrak does today**, module by module, and prove it: every requirement points at the test or file that verifies it. They complement `docs/prd-mvp.md`, which says what the product should become. A reader (product, a legal advisor, a new engineer) should be able to trust each ✅ without opening the code, so accuracy beats completeness — an honest ⏳ is worth more than an optimistic ✅.
+FRDs describe **what Peopletrak does today**, module by module, and prove it: every implemented requirement points at the test or file that verifies it. A module that is not built yet also has an FRD, marked «pendiente», with its requirements taken from the PRD and in ⏳ until they are built. They complement `docs/prd-mvp.md`, which says what the product should become. A reader (product, a legal advisor, a new engineer) should be able to trust each ✅ without opening the code, so accuracy beats completeness — an honest ⏳ is worth more than an optimistic ✅.
 
 ## Before writing
 
