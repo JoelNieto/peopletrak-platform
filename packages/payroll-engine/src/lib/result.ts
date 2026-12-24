@@ -17,9 +17,22 @@ export interface PayLine {
   rate?: Percent;
   formula: string;
   tableVersion?: string;
+  /** Set on loan and recurring-deduction lines: which one, and its saldo around this payslip. */
+  deduction?: {
+    id: string;
+    balanceBefore: Amount;
+    balanceAfter: Amount;
+  };
 }
 
-export type AlertCode = 'NET_NEGATIVE' | 'BELOW_MINIMUM_WAGE' | 'ZERO_GROSS';
+export type AlertCode =
+  | 'NET_NEGATIVE'
+  | 'BELOW_MINIMUM_WAGE'
+  | 'ZERO_GROSS'
+  /** A recurring deduction was cut so the net pay does not go below zero. */
+  | 'RECURRING_DEDUCTION_CAPPED'
+  /** A recurring deduction was cut by the legal limit on recurring deductions. */
+  | 'DEDUCTION_LIMIT_CAPPED';
 
 export interface PayAlert {
   code: AlertCode;

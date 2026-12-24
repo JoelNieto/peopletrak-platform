@@ -88,12 +88,22 @@ export interface OvertimeTable {
   surcharges: Record<OvertimeKind, Percent>;
 }
 
+export interface RecurringDeductionLimit {
+  /**
+   * Most the recurring deductions (loans, creditors) of a payslip may add up
+   * to, as a percentage of its gross pay. `null`: no limit — the default until
+   * the labour advisor confirms the legal one (open question #34).
+   */
+  maxPercentOfGross: Percent | null;
+}
+
 export interface LegalTables {
   css: TableVersion<CssRates>[];
   seguroEducativo: TableVersion<SeguroEducativoRates>[];
   isr: TableVersion<IsrTable>[];
   decimo: TableVersion<DecimoTable>[];
   overtime: TableVersion<OvertimeTable>[];
+  recurringDeductionLimit: TableVersion<RecurringDeductionLimit>[];
 }
 
 export type LegalTableCode = keyof LegalTables;

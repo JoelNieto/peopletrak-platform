@@ -128,6 +128,45 @@ export interface SalaryHistoryEntry {
   reason: string | null;
 }
 
+export type RecurringDeductionKind =
+  'prestamo' | 'acreedor' | 'descuento_recurrente';
+export type RecurringDeductionStatus = 'activo' | 'pagado' | 'cerrado';
+
+/** A cuota taken from a deduction by an approved run. */
+export interface RecurringDeductionMovement {
+  id: string;
+  payrollRunId: string;
+  periodStart: string;
+  periodEnd: string;
+  amount: string;
+  balanceAfter: string;
+}
+
+/** A loan, creditor payment or recurring deduction of an employee (FR-NOV-02). */
+export interface RecurringDeduction {
+  id: string;
+  employeeId: string;
+  kind: RecurringDeductionKind;
+  creditor: string | null;
+  description: string;
+  installment: string;
+  originalAmount: string;
+  balance: string;
+  startDate: string;
+  status: RecurringDeductionStatus;
+  closedReason: string | null;
+  movements: RecurringDeductionMovement[];
+}
+
+export interface RecurringDeductionInput {
+  kind?: RecurringDeductionKind;
+  creditor?: string;
+  description: string;
+  installment: string;
+  originalAmount?: string;
+  startDate: string;
+}
+
 export interface SalaryChangeResult {
   entry: SalaryHistoryEntry;
   reopenedRunIds: string[];
@@ -268,6 +307,8 @@ export interface RunAlert {
     | 'NET_NEGATIVE'
     | 'BELOW_MINIMUM_WAGE'
     | 'ZERO_GROSS'
+    | 'RECURRING_DEDUCTION_CAPPED'
+    | 'DEDUCTION_LIMIT_CAPPED'
     | 'NO_BANK_ACCOUNT'
     | 'OVERTIME_DAILY_LIMIT'
     | 'OVERTIME_WEEKLY_LIMIT';

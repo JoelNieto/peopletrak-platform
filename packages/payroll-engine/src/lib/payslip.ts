@@ -12,6 +12,7 @@ import {
   type LegalTables,
   type Percent,
   selectVersion,
+  type TableVersion,
 } from './legal-tables';
 import type { PayAlert, PayLine, PayslipResult } from './result';
 
@@ -37,6 +38,22 @@ export interface OtherDeduction {
   amount: Amount;
   /** Shown on the payslip, e.g. "Saldo pendiente B/. 325.00". */
   detail?: string;
+}
+
+/**
+ * A loan, creditor payment or recurring deduction with a saldo (FR-NOV-02).
+ * The engine discounts `min(installment, balance)`, cut down so the net pay
+ * does not go below zero and the legal limit (if any) is respected.
+ */
+export interface RecurringDeduction {
+  /** Identifier of the deduction, kept on the payslip line. */
+  id: string;
+  code: string;
+  label: string;
+  /** Cuota per payslip. */
+  installment: Amount;
+  /** Saldo pendiente before this payslip. */
+  balance: Amount;
 }
 
 /** A stretch of the period paid at one monthly salary, both days included. */
@@ -66,6 +83,12 @@ export interface RegularPayslipInput {
   unpaidDays?: number;
   extraEarnings?: ExtraEarning[];
   otherDeductions?: OtherDeduction[];
+  /**
+   * Loans and recurring deductions, applied after the legal and the manual
+   * deductions and in the order given: the first takes what is available
+   * first, so the caller orders them (oldest first).
+   */
+  recurringDeductions?: RecurringDeduction[];
   /** Riesgos profesionales rate assigned to the company by the CSS. */
   employerRiskRate: Percent;
   /** Minimum monthly wage for the employee's region and activity, if known. */
@@ -77,6 +100,20 @@ const DAYS_PER_MONTH = 30;
 /** Days from `from` to `to`, both included. */
 function daysInclusive(from: IsoDate, to: IsoDate): number {
   return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
+}
+
+/** The active version valid on `date`, or none: for tables that are optional. */
+function tryVersion<T>(
+  versions: TableVersion<T>[] | undefined,
+  date: IsoDate,
+): TableVersion<T> | undefined {
+  const covers = (v: TableVersion<T>) =>
+    v.status === 'active' &&
+    v.validFrom <= date &&
+    (v.validTo === null || date <= v.validTo);
+  return (versions ?? []).some(covers)
+    ? selectVersion('recurringDeductionLimit', versions ?? [], date)
+    : undefined;
 }
 
 /** Calculates one employee's regular (quincenal or mensual) payslip. */
@@ -218,6 +255,70 @@ export function calculateRegularPayslip(
     });
   }
 
+  // ── Loans and recurring deductions (FR-NOV-02) ──────────────────────────
+  const alerts: PayAlert[] = [];
+  const recurring = input.recurringDeductions ?? [];
+  const limit = recurring.length
+    ? tryVersion(tables.recurringDeductionLimit, date)
+    : undefined;
+  const maxPercent = limit?.data.maxPercentOfGross ?? null;
+  // The legal limit is a share of the gross pay, and it covers all of them together.
+  let limitLeft = maxPercent
+    ? gross.mul(Dec.pct(maxPercent)).round2()
+    : undefined;
+  let netLeft = Dec.max(
+    gross.sub(
+      Dec.sum(lines.filter((l) => l.kind === 'deduction').map((l) => l.amount)),
+    ),
+    0,
+  );
+  for (const r of recurring) {
+    const balance = Dec.of(r.balance);
+    const wanted = Dec.min(Dec.of(r.installment), balance).round2();
+    let amount = wanted;
+    let byLimit = false;
+    if (limitLeft !== undefined && limitLeft.lt(amount)) {
+      amount = limitLeft;
+      byLimit = !netLeft.lt(limitLeft);
+    }
+    if (netLeft.lt(amount)) {
+      amount = netLeft;
+      byLimit = false;
+    }
+    amount = Dec.max(amount, 0);
+    if (amount.lt(wanted)) {
+      alerts.push({
+        code: byLimit ? 'DEDUCTION_LIMIT_CAPPED' : 'RECURRING_DEDUCTION_CAPPED',
+        message: byLimit
+          ? `${r.label}: se descontó B/. ${fmtAmount(amount)} de B/. ${fmtAmount(wanted)} porque los descuentos recurrentes no pueden pasar de ${maxPercent}% del bruto. La diferencia sigue en el saldo.`
+          : `${r.label}: se descontó B/. ${fmtAmount(amount)} de B/. ${fmtAmount(wanted)} para que el neto no quede en negativo. La diferencia sigue en el saldo.`,
+      });
+    }
+    if (limitLeft !== undefined) limitLeft = limitLeft.sub(amount);
+    netLeft = netLeft.sub(amount);
+    // A deduction that takes nothing is explained by its alert, not by a 0.00 line.
+    if (amount.isZero()) continue;
+    const after = balance.sub(amount);
+    lines.push({
+      code: r.code,
+      label: r.label,
+      kind: 'deduction',
+      amount: amount.toFixed2(),
+      formula:
+        `Cuota B/. ${fmtAmount(r.installment)}` +
+        (amount.lt(Dec.of(r.installment))
+          ? ` · se descuenta B/. ${fmtAmount(amount)}`
+          : '') +
+        ` · Saldo pendiente B/. ${fmtAmount(after)}`,
+      deduction: {
+        id: r.id,
+        balanceBefore: balance.toFixed2(),
+        balanceAfter: after.toFixed2(),
+      },
+      ...(limit && { tableVersion: limit.version }),
+    });
+  }
+
   // ── Employer contributions ──────────────────────────────────────────────
   const cssEmployer = cssBase.mul(Dec.pct(css.data.employer)).round2();
   lines.push({
@@ -253,7 +354,6 @@ export function calculateRegularPayslip(
   });
 
   const result = summarize(lines);
-  const alerts: PayAlert[] = [];
   if (gross.isZero()) {
     alerts.push({
       code: 'ZERO_GROSS',
@@ -284,6 +384,7 @@ export function calculateRegularPayslip(
       seguroEducativo: se.version,
       isr: isr.version,
       ...extraTables,
+      ...(limit && { recurringDeductionLimit: limit.version }),
     },
     alerts,
   };

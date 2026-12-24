@@ -13,6 +13,7 @@ import { seniority, todayInPanama } from '../core/dates';
 import { fmtBalboas, fmtDate } from '../core/format';
 import { SessionStore, toUserFacing } from '../core/session.store';
 import { Icon } from '../ui/icon';
+import { Descuentos } from './descuentos';
 
 const SEX: Record<string, string> = { F: 'Femenino', M: 'Masculino' };
 const ACCOUNT: Record<string, string> = {
@@ -23,7 +24,7 @@ const ACCOUNT: Record<string, string> = {
 /** Employee profile (expediente), FRD-02 FR-COL-15/16 and the salary history (FR-COL-14). */
 @Component({
   selector: 'pt-expediente',
-  imports: [RouterLink, Icon],
+  imports: [RouterLink, Icon, Descuentos],
   template: `
     <nav aria-label="Ruta" class="breadcrumb">
       <a routerLink="/colaboradores">Colaboradores</a> /
@@ -221,44 +222,56 @@ const ACCOUNT: Record<string, string> = {
         </div>
 
         @if (showSalary()) {
-          <section class="pt-card salary-card" aria-labelledby="salary-title">
-            <h2 id="salary-title" class="card-title">Historial de salario</h2>
-            @if (history.isLoading()) {
-              <p class="pt-hint">Cargando…</p>
-            } @else if (history.error()) {
-              <p class="pt-error" role="alert">
-                No pudimos cargar el historial.
-              </p>
-            } @else {
-              <ol class="salary-list">
-                @for (row of salaryRows(); track row.id) {
-                  <li>
-                    <div class="salary-line">
-                      <span class="pt-num salary-amount">{{
-                        fmtBalboas(row.monthlySalary)
-                      }}</span>
-                      @if (row.change; as c) {
-                        <span
-                          class="salary-change pt-num"
-                          [class.up]="row.up"
-                          >{{ c }}</span
-                        >
+          <div class="profile-side">
+            <section class="pt-card salary-card" aria-labelledby="salary-title">
+              <h2 id="salary-title" class="card-title">Historial de salario</h2>
+              @if (history.isLoading()) {
+                <p class="pt-hint">Cargando…</p>
+              } @else if (history.error()) {
+                <p class="pt-error" role="alert">
+                  No pudimos cargar el historial.
+                </p>
+              } @else {
+                <ol class="salary-list">
+                  @for (row of salaryRows(); track row.id) {
+                    <li>
+                      <div class="salary-line">
+                        <span class="pt-num salary-amount">{{
+                          fmtBalboas(row.monthlySalary)
+                        }}</span>
+                        @if (row.change; as c) {
+                          <span
+                            class="salary-change pt-num"
+                            [class.up]="row.up"
+                            >{{ c }}</span
+                          >
+                        }
+                      </div>
+                      <span class="fact-sub"
+                        ><span class="pt-num">{{
+                          fmtDate(row.validFrom)
+                        }}</span>
+                        @if (row.reason) {
+                          · {{ row.reason }}
+                        }
+                      </span>
+                      @if (row.positionChanged) {
+                        <span class="fact-sub">Cargo: {{ row.position }}</span>
                       }
-                    </div>
-                    <span class="fact-sub"
-                      ><span class="pt-num">{{ fmtDate(row.validFrom) }}</span>
-                      @if (row.reason) {
-                        · {{ row.reason }}
-                      }
-                    </span>
-                    @if (row.positionChanged) {
-                      <span class="fact-sub">Cargo: {{ row.position }}</span>
-                    }
-                  </li>
-                }
-              </ol>
-            }
-          </section>
+                    </li>
+                  }
+                </ol>
+              }
+            </section>
+
+            <pt-descuentos
+              [companyId]="company()!.id"
+              [employeeId]="id()"
+              [hireDate]="e.hireDate"
+              [active]="e.status === 'activo'"
+              [canManage]="canManage()"
+            />
+          </div>
         }
       </div>
     } @else {
@@ -316,7 +329,8 @@ const ACCOUNT: Record<string, string> = {
       gap: var(--space-6);
       align-items: start;
     }
-    .profile-main {
+    .profile-main,
+    .profile-side {
       display: flex;
       flex-direction: column;
       gap: var(--space-6);
