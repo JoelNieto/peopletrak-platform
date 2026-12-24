@@ -40,19 +40,16 @@ const PAGE_SIZE = 20;
           </p>
         }
       </div>
-      @if (canPrepare()) {
-        <div class="header-actions">
-          <a
-            class="pt-btn pt-btn-secondary"
-            routerLink="/planillas/decimo/nueva"
-          >
-            Planilla de décimo
-          </a>
+      <div class="header-actions">
+        <a class="pt-btn pt-btn-secondary" routerLink="/planillas/decimo">
+          Décimo tercer mes
+        </a>
+        @if (canPrepare()) {
           <a class="pt-btn pt-btn-primary" routerLink="/planillas/nueva">
             <pt-icon name="plus" />Nueva planilla
           </a>
-        </div>
-      }
+        }
+      </div>
     </header>
 
     @if (borrada()) {

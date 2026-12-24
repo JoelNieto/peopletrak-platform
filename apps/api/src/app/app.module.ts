@@ -33,6 +33,10 @@ import {
 } from '../payroll/payroll-runs.controller';
 import { PayrollRunsService } from '../payroll/payroll-runs.service';
 import { PayrollOutputsController } from '../payroll/outputs/payroll-outputs.controller';
+import {
+  DecimoProvisionController,
+  DecimoProvisionService,
+} from '../payroll/decimo-provision';
 import { PayrollOutputsService } from '../payroll/outputs/payroll-outputs.service';
 import { OBJECT_STORAGE, storageFromConfig } from '../storage/object-storage';
 import { ConfigModule } from './config.module';
@@ -52,6 +56,7 @@ import { ConfigModule } from './config.module';
     PayrollRunsController,
     PayrollNoveltiesController,
     PayrollOutputsController,
+    DecimoProvisionController,
     OrganizationController,
   ],
   providers: [
@@ -78,6 +83,7 @@ import { ConfigModule } from './config.module';
     PayrollRunsService,
     PayrollNoveltiesService,
     PayrollOutputsService,
+    DecimoProvisionService,
     OrganizationService,
   ],
 })

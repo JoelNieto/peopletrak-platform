@@ -29,7 +29,8 @@ import { Icon } from '../ui/icon';
   imports: [ReactiveFormsModule, RouterLink, DateField, FieldError, Icon],
   template: `
     <nav aria-label="Ruta" class="breadcrumb">
-      <a routerLink="/planillas">Planillas</a> / Planilla de décimo
+      <a routerLink="/planillas">Planillas</a> /
+      <a routerLink="/planillas/decimo">Décimo tercer mes</a> / Nueva planilla
     </nav>
     <header>
       <h1 class="pt-page-title">Planilla de décimo tercer mes</h1>
@@ -109,7 +110,9 @@ import { Icon } from '../ui/icon';
       </div>
 
       <div class="pt-form-actions">
-        <a class="pt-btn pt-btn-secondary" routerLink="/planillas">Cancelar</a>
+        <a class="pt-btn pt-btn-secondary" routerLink="/planillas/decimo"
+          >Cancelar</a
+        >
         <button
           class="pt-btn pt-btn-primary"
           type="submit"
