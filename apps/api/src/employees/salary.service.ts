@@ -206,6 +206,7 @@ export async function reopenRunsEndingFrom(
   tx: Tx,
   companyId: string,
   from: string,
+  kind?: 'regular' | 'decimo',
 ): Promise<string[]> {
   const stale = await tx
     .select({ id: payrollRuns.id })
@@ -215,6 +216,7 @@ export async function reopenRunsEndingFrom(
         eq(payrollRuns.companyId, companyId),
         inArray(payrollRuns.status, ['calculada', 'en_revision']),
         gte(payrollRuns.periodEnd, from),
+        kind ? eq(payrollRuns.kind, kind) : undefined,
       ),
     );
   const ids = stale.map((r) => r.id);

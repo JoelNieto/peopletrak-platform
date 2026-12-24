@@ -73,6 +73,16 @@ export const noveltyKind = pgEnum('novelty_kind', [
   /** Not salary for the CSS: no CSS or Seguro Educativo, still ISR (#25). */
   'bonificacion_exenta',
 ]);
+export const recurringDeductionKind = pgEnum('recurring_deduction_kind', [
+  'prestamo',
+  'acreedor',
+  'descuento_recurrente',
+]);
+export const recurringDeductionStatus = pgEnum('recurring_deduction_status', [
+  'activo',
+  'pagado',
+  'cerrado',
+]);
 export const overtimeKind = pgEnum('overtime_kind', [
   'diurna',
   'nocturna',
@@ -397,6 +407,93 @@ export const payrollNovelties = pgTable(
   ],
 );
 
+/**
+ * Loans, creditor payments and recurring deductions of an employee
+ * (FR-NOV-02): a cuota discounted in every regular run until the saldo is
+ * used up. The saldo only goes down when a run is approved, through a
+ * movement; it is never edited by hand.
+ */
+export const recurringDeductions = pgTable(
+  'recurring_deductions',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id),
+    kind: recurringDeductionKind('kind').notNull(),
+    /** Who is owed: the bank, the cooperative, the union… Null for own loans. */
+    creditor: text('creditor'),
+    description: text('description').notNull(),
+    /** Cuota discounted in each regular run. */
+    installment: money('installment').notNull(),
+    originalAmount: money('original_amount').notNull(),
+    /** Saldo pendiente. */
+    balance: money('balance').notNull(),
+    /** First day the deduction applies: runs ending on or after it include it. */
+    startDate: date('start_date').notNull(),
+    status: recurringDeductionStatus('status').notNull().default('activo'),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    closedBy: text('closed_by'),
+    closedReason: text('closed_reason'),
+    createdBy: text('created_by').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('recurring_deductions_employee_idx').on(t.employeeId, t.status),
+    index('recurring_deductions_company_idx').on(t.companyId, t.status),
+    check(
+      'recurring_deductions_amounts',
+      sql`installment > 0 AND installment <= 99999.99
+        AND original_amount > 0 AND original_amount <= 99999.99
+        AND balance >= 0 AND balance <= original_amount
+        AND installment <= original_amount`,
+    ),
+    check(
+      'recurring_deductions_status',
+      sql`(status = 'activo' AND balance > 0 AND closed_at IS NULL)
+        OR (status = 'pagado' AND balance = 0 AND closed_at IS NULL)
+        OR (status = 'cerrado' AND closed_at IS NOT NULL AND closed_reason IS NOT NULL)`,
+    ),
+  ],
+);
+
+/**
+ * What each approved run took from a deduction, with the saldo left. Insert
+ * only: the history of a saldo is never rewritten.
+ */
+export const recurringDeductionMovements = pgTable(
+  'recurring_deduction_movements',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    deductionId: uuid('deduction_id')
+      .notNull()
+      .references(() => recurringDeductions.id),
+    payrollRunId: uuid('payroll_run_id')
+      .notNull()
+      .references(() => payrollRuns.id),
+    amount: money('amount').notNull(),
+    balanceAfter: money('balance_after').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('recurring_deduction_movements_uq').on(
+      t.deductionId,
+      t.payrollRunId,
+    ),
+    index('recurring_deduction_movements_run_idx').on(t.payrollRunId),
+    check(
+      'recurring_deduction_movements_amounts',
+      sql`amount > 0 AND balance_after >= 0`,
+    ),
+  ],
+);
+
 // ── Audit ──────────────────────────────────────────────────────────────────
 /** Append-only: UPDATE and DELETE are rejected by trigger. */
 export const auditLog = pgTable(
@@ -431,4 +528,6 @@ export const TENANT_TABLES = [
   'payroll_runs',
   'payroll_lines',
   'payroll_novelties',
+  'recurring_deductions',
+  'recurring_deduction_movements',
 ] as const;

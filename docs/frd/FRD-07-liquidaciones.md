@@ -61,6 +61,8 @@ Con los permisos actuales, RR. HH. prepara y el Administrador aprueba (FRD-01, r
 
 ## 6. Pendientes de definir
 
+- Qué pasa con el saldo de un préstamo o descuento recurrente (FR-NOV-02 en FRD-05) cuando el colaborador sale: hoy la liquidación no existe y el descuento sigue activo hasta que alguien lo cierra con un motivo. Falta definir si la liquidación descuenta el saldo pendiente (y con qué límite legal, [#34](../open-questions.md)), lo cierra automáticamente o lo deja a cobro de la empresa.
+
 - Escala completa del art. 225 y base salarial de cada concepto (PRD «Preguntas abiertas»).
 - Los montos del mockup de liquidación no cuadran con su propia base; se recalculan con el abogado laboral ([#9](../open-questions.md)).
 

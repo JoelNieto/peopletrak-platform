@@ -22,6 +22,8 @@ import {
   organizations,
   payrollLines,
   payrollNovelties,
+  recurringDeductionMovements,
+  recurringDeductions,
   payrollRuns,
 } from './schema';
 import { loadLegalTables, seedLegalTables } from './seed-legal-tables';
@@ -308,6 +310,146 @@ describe.skipIf(!url)('database (PostgreSQL)', () => {
         }),
         /Invalid payroll status transition/,
       );
+    });
+  });
+
+  describe('loans and recurring deductions (FR-NOV-02)', () => {
+    const deduction = (organizationId: string, companyId: string) => ({
+      organizationId,
+      companyId,
+      kind: 'prestamo' as const,
+      description: 'Préstamo',
+      installment: '50.00',
+      originalAmount: '200.00',
+      balance: '200.00',
+      startDate: '2026-12-01',
+      createdBy: 'u1',
+    });
+
+    it('isolates deductions and movements by tenant', async () => {
+      const [emp] = await withTenant(app.db, ORG_A, (tx) =>
+        tx.select().from(employees),
+      );
+      const [d] = await withTenant(app.db, ORG_A, (tx) =>
+        tx
+          .insert(recurringDeductions)
+          .values({ ...deduction(ORG_A, CO_A), employeeId: emp.id })
+          .returning(),
+      );
+      expect(
+        await withTenant(app.db, ORG_B, (tx) =>
+          tx.select().from(recurringDeductions),
+        ),
+      ).toEqual([]);
+      await expectDbError(
+        withTenant(app.db, ORG_B, (tx) =>
+          tx
+            .insert(recurringDeductions)
+            .values({ ...deduction(ORG_A, CO_A), employeeId: emp.id }),
+        ),
+        /row-level security/,
+      );
+      const moved = await withTenant(app.db, ORG_B, (tx) =>
+        tx
+          .update(recurringDeductions)
+          .set({ balance: '0.00' })
+          .where(eq(recurringDeductions.id, d.id))
+          .returning(),
+      );
+      expect(moved).toEqual([]);
+    });
+
+    it('never deletes, and the saldo only goes down', async () => {
+      const [d] = await withTenant(app.db, ORG_A, (tx) =>
+        tx.select().from(recurringDeductions),
+      );
+      await expectDbError(
+        withTenant(app.db, ORG_A, (tx) => tx.delete(recurringDeductions)),
+        /permission denied/,
+      );
+      await expectDbError(
+        withTenant(app.db, ORG_A, (tx) =>
+          tx
+            .update(recurringDeductions)
+            .set({ originalAmount: '300.00' })
+            .where(eq(recurringDeductions.id, d.id)),
+        ),
+        /do not change/,
+      );
+      const lowered = await withTenant(app.db, ORG_A, (tx) =>
+        tx
+          .update(recurringDeductions)
+          .set({ balance: '150.00' })
+          .where(eq(recurringDeductions.id, d.id))
+          .returning(),
+      );
+      expect(lowered[0].balance).toBe('150.00');
+      await expectDbError(
+        withTenant(app.db, ORG_A, (tx) =>
+          tx
+            .update(recurringDeductions)
+            .set({ balance: '180.00' })
+            .where(eq(recurringDeductions.id, d.id)),
+        ),
+        /only goes down/,
+      );
+      // Amounts and status stay coherent.
+      await expectDbError(
+        withTenant(app.db, ORG_A, (tx) =>
+          tx
+            .update(recurringDeductions)
+            .set({ status: 'pagado' })
+            .where(eq(recurringDeductions.id, d.id)),
+        ),
+        /recurring_deductions_status/,
+      );
+    });
+
+    it('keeps movements insert-only, one per run and deduction', async () => {
+      const [d] = await withTenant(app.db, ORG_A, (tx) =>
+        tx.select().from(recurringDeductions),
+      );
+      const [run] = await withTenant(app.db, ORG_A, (tx) =>
+        tx
+          .insert(payrollRuns)
+          .values({
+            organizationId: ORG_A,
+            companyId: CO_A,
+            frequency: 'quincenal',
+            periodStart: '2027-02-01',
+            periodEnd: '2027-02-15',
+            payDate: '2027-02-15',
+            cutoffDate: '2027-02-15',
+          })
+          .returning(),
+      );
+      const movement = {
+        organizationId: ORG_A,
+        deductionId: d.id,
+        payrollRunId: run.id,
+        amount: '50.00',
+        balanceAfter: '100.00',
+      };
+      await withTenant(app.db, ORG_A, (tx) =>
+        tx.insert(recurringDeductionMovements).values(movement),
+      );
+      await expectDbError(
+        withTenant(app.db, ORG_A, (tx) =>
+          tx.insert(recurringDeductionMovements).values(movement),
+        ),
+        /recurring_deduction_movements_uq/,
+      );
+      await expectDbError(
+        withTenant(app.db, ORG_A, (tx) =>
+          tx.update(recurringDeductionMovements).set({ amount: '1.00' }),
+        ),
+        /permission denied/,
+      );
+      expect(
+        await withTenant(app.db, ORG_B, (tx) =>
+          tx.select().from(recurringDeductionMovements),
+        ),
+      ).toEqual([]);
     });
   });
 

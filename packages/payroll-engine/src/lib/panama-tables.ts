@@ -99,5 +99,16 @@ export const PANAMA_TABLES: LegalTables = {
         surcharges: { diurna: '25', nocturna: '50', mixta_nocturna: '75' },
       },
     },
+  ], // No legal cap is recorded yet: null means no limit (open question #34).
+  recurringDeductionLimit: [
+    {
+      version: 'Descuentos recurrentes 2026',
+      validFrom: '2026-01-01',
+      validTo: null,
+      status: 'active',
+      source:
+        'Sin límite registrado; pendiente de confirmar con el asesor laboral',
+      data: { maxPercentOfGross: null },
+    },
   ],
 };

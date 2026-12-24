@@ -97,7 +97,14 @@ describe('ExpedientePage', () => {
     // Requests go out on the first render; tests answer them, then settle.
     fixture.detectChanges();
     await Promise.resolve();
-    return { el, settle };
+    // Renders without waiting: the loans card issues its request on render,
+    // and the fixture is not stable until the test answers it.
+    const render = async () => {
+      fixture.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+    };
+    return { el, settle, render };
   }
   afterEach(() => ctrl.verify());
 
@@ -114,6 +121,10 @@ describe('ExpedientePage', () => {
     ctrl.expectOne(BASE).flush({ data: MARIA });
     if (args[0] === undefined || args[0].includes('salarios.ver'))
       ctrl.expectOne(`${BASE}/salary-history`).flush({ data: HISTORY });
+    // The loans card asks for its own list once the page shows it.
+    await page.render();
+    for (const req of ctrl.match(`${BASE}/recurring-deductions`))
+      req.flush({ data: [] });
     await page.settle();
     return page;
   }
@@ -150,6 +161,130 @@ describe('ExpedientePage', () => {
     expect(items[1]).toContain('Cargo: Analista contable');
     expect(items[2]).toContain('Salario de ingreso');
     expect(items[2]).not.toContain('%');
+  });
+
+  describe('loans and deductions (FR-NOV-02)', () => {
+    const LOAN = {
+      id: 'd1',
+      employeeId: 'e1',
+      kind: 'prestamo',
+      creditor: 'Caja de Ahorros',
+      description: 'Préstamo personal',
+      installment: '100.00',
+      originalAmount: '250.00',
+      balance: '150.00',
+      startDate: '2026-11-01',
+      status: 'activo',
+      closedReason: null,
+      movements: [
+        {
+          id: 'm1',
+          payrollRunId: 'r1',
+          periodStart: '2026-11-16',
+          periodEnd: '2026-11-30',
+          amount: '100.00',
+          balanceAfter: '150.00',
+        },
+      ],
+    };
+    const url = `${BASE}/recurring-deductions`;
+
+    async function withLoan(permissions?: string[]) {
+      const page = await open(permissions);
+      ctrl.expectOne(BASE).flush({ data: MARIA });
+      ctrl.expectOne(`${BASE}/salary-history`).flush({ data: HISTORY });
+      await page.render();
+      ctrl.expectOne(url).flush({ data: [LOAN] });
+      await page.settle();
+      const dialog = query<HTMLDialogElement>(page.el, 'dialog');
+      dialog.showModal ??= () => dialog.setAttribute('open', '');
+      dialog.close ??= () => {
+        dialog.removeAttribute('open');
+        dialog.dispatchEvent(new Event('close'));
+      };
+      return page;
+    }
+
+    it('lists each one with its cuota, saldo and what runs took from it', async () => {
+      const { el } = await withLoan();
+      const item = text(query(el, '.ded-item'));
+      expect(item).toContain('Préstamo · Caja de Ahorros');
+      expect(item).toContain('Activo');
+      expect(item).toContain('CuotaB/. 100.00');
+      expect(item).toContain('Saldo pendienteB/. 150.00');
+      expect(item).toContain('Monto totalB/. 250.00');
+      expect(item).toContain('Desde1 nov 2026');
+      expect(item).toContain('Descontado en 1 planilla');
+      expect(item).toContain('16 nov 2026 al 30 nov 2026');
+      expect(item).toContain('−B/. 100.00 · saldo B/. 150.00');
+    });
+
+    it('adds a deduction, validating first, and says which runs went back to draft', async () => {
+      const { el, settle } = await withLoan();
+      button(el, 'Agregar').click();
+      await settle();
+      button(el, 'Agregar descuento').click();
+      await settle();
+      expect(text(el)).toContain('Describe el descuento.');
+      expect(text(el)).toContain('Escribe la cuota, por ejemplo 50.00.');
+      expect(text(el)).toContain('Escribe el monto total, por ejemplo 600.00.');
+      ctrl.expectNone(url);
+
+      const set = (id: string, value: string) => {
+        const input = query<HTMLInputElement>(el, `#${id}`);
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+      };
+      set('ded-description', 'Préstamo de la cooperativa');
+      set('ded-installment', '50');
+      set('ded-original', '600');
+      set('ded-start', '01/12/2026');
+      await settle();
+      button(el, 'Agregar descuento').click();
+      const req = ctrl.expectOne(url);
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toMatchObject({
+        kind: 'prestamo',
+        description: 'Préstamo de la cooperativa',
+        installment: '50',
+        originalAmount: '600',
+        startDate: '2026-12-01',
+      });
+      req.flush({ data: { ...LOAN, id: 'd2', reopenedRunIds: ['r9'] } });
+      await settle();
+      ctrl.expectOne(url).flush({ data: [LOAN] });
+      await settle();
+      expect(text(query(el, '[role="status"]'))).toBe(
+        'Agregamos el descuento. Una planilla volvió a borrador para recalcularla.',
+      );
+    });
+
+    it('closes an active deduction with a reason', async () => {
+      const { el, settle } = await withLoan();
+      button(el, 'Cerrar').click();
+      await settle();
+      button(el, 'Cerrar descuento').click();
+      await settle();
+      expect(text(el)).toContain('Explica el motivo.');
+      ctrl.expectNone(`${url}/d1/close`);
+
+      const reason = query<HTMLInputElement>(el, '#ded-reason');
+      reason.value = 'Liquidó con el banco';
+      reason.dispatchEvent(new Event('input'));
+      button(el, 'Cerrar descuento').click();
+      const req = ctrl.expectOne(`${url}/d1/close`);
+      expect(req.request.body).toEqual({ reason: 'Liquidó con el banco' });
+      req.flush({ data: { ...LOAN, status: 'cerrado', reopenedRunIds: [] } });
+      await settle();
+      ctrl.expectOne(url).flush({ data: [] });
+    });
+
+    it('is read-only without colaboradores.gestionar', async () => {
+      const { el } = await withLoan(['salarios.ver']);
+      expect(text(query(el, '.ded-item'))).toContain('Saldo pendiente');
+      expect(el.querySelector('.ded-actions')).toBeNull();
+      expect(text(query(el, '.ded-head'))).not.toContain('Agregar');
+    });
   });
 
   it('reveals the full cédula and account on request, and hides them again (FR-COL-16)', async () => {
@@ -202,7 +337,7 @@ describe('ExpedientePage', () => {
   });
 
   it('marks an inactive employee and hides the actions', async () => {
-    const { el, settle } = await open();
+    const { el, settle, render } = await open();
     ctrl.expectOne(BASE).flush({
       data: {
         ...MARIA,
@@ -212,7 +347,12 @@ describe('ExpedientePage', () => {
       },
     });
     ctrl.expectOne(`${BASE}/salary-history`).flush({ data: HISTORY });
+    await render();
+    ctrl.expectOne(`${BASE}/recurring-deductions`).flush({ data: [] });
     await settle();
+    expect(
+      el.querySelector('pt-descuentos button.pt-btn-secondary'),
+    ).toBeNull();
     expect(query(el, '.pt-badge').textContent?.trim()).toBe('Inactivo');
     expect(el.querySelector('.profile-actions')).toBeNull();
     expect(fact(el, 'Fecha de salida')).toBe('30 nov 2026');

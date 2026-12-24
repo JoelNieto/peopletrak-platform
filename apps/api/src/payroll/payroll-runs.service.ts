@@ -66,6 +66,10 @@ import {
 } from './periods';
 import { addDays, shortDate } from '../common/dates';
 import { decimoPayslips, partidaWindow } from './decimo-runs';
+import {
+  recurringDeductionsFor,
+  settleRecurringDeductions,
+} from './recurring-deductions';
 
 type RunRow = typeof payrollRuns.$inferSelect;
 export type PayrollStatus = RunRow['status'];
@@ -761,6 +765,11 @@ export class PayrollRunsService {
         });
       }
 
+      const owed = await recurringDeductionsFor(
+        tx,
+        run,
+        staff.map((e) => e.id),
+      );
       const period = { start: run.periodStart, end: run.periodEnd };
       // Every employee has a salary from the hire date (FR-COL-04), so none is skipped.
       const results = staff.map((e) =>
@@ -787,6 +796,7 @@ export class PayrollRunsService {
                 weeklyHours: e.weeklyHours,
                 tables,
               }),
+              recurringDeductions: owed.get(e.id),
               employerRiskRate: company.riskRate,
             },
             tables,
@@ -871,11 +881,22 @@ export class PayrollRunsService {
 
   /** Approves a run in review; from here on it is immutable (RN-CIC-02). */
   approve(m: MembershipContext, userId: string, runId: string) {
-    return this.transition(m, runId, ['en_revision'], 'aprobar', {
-      status: 'aprobada',
-      approvedBy: userId,
-      approvedAt: new Date(),
-    });
+    return this.transition(
+      m,
+      runId,
+      ['en_revision'],
+      'aprobar',
+      {
+        status: 'aprobada',
+        approvedBy: userId,
+        approvedAt: new Date(),
+      },
+      // The cuotas leave the saldos only now, in the same transaction (FR-NOV-02).
+      (tx, run) =>
+        run.kind === 'regular'
+          ? settleRecurringDeductions(tx, run)
+          : Promise.resolve(),
+    );
   }
 
   /** Records the actual payment date: the only change allowed after approval. */
