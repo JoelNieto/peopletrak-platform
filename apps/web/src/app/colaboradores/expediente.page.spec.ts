@@ -189,12 +189,12 @@ describe('ExpedientePage', () => {
     };
     const url = `${BASE}/recurring-deductions`;
 
-    async function withLoan(permissions?: string[]) {
+    async function withLoan(permissions?: string[], rows: object[] = [LOAN]) {
       const page = await open(permissions);
       ctrl.expectOne(BASE).flush({ data: MARIA });
       ctrl.expectOne(`${BASE}/salary-history`).flush({ data: HISTORY });
       await page.render();
-      ctrl.expectOne(url).flush({ data: [LOAN] });
+      ctrl.expectOne(url).flush({ data: rows });
       await page.settle();
       const dialog = query<HTMLDialogElement>(page.el, 'dialog');
       dialog.showModal ??= () => dialog.setAttribute('open', '');
@@ -204,6 +204,11 @@ describe('ExpedientePage', () => {
       };
       return page;
     }
+    const type = (el: HTMLElement, id: string, value: string) => {
+      const input = query<HTMLInputElement>(el, `#${id}`);
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
 
     it('lists each one with its cuota, saldo and what runs took from it', async () => {
       const { el } = await withLoan();
@@ -230,15 +235,10 @@ describe('ExpedientePage', () => {
       expect(text(el)).toContain('Escribe el monto total, por ejemplo 600.00.');
       ctrl.expectNone(url);
 
-      const set = (id: string, value: string) => {
-        const input = query<HTMLInputElement>(el, `#${id}`);
-        input.value = value;
-        input.dispatchEvent(new Event('input'));
-      };
-      set('ded-description', 'Préstamo de la cooperativa');
-      set('ded-installment', '50');
-      set('ded-original', '600');
-      set('ded-start', '01/12/2026');
+      type(el, 'ded-description', 'Préstamo de la cooperativa');
+      type(el, 'ded-installment', '50');
+      type(el, 'ded-original', '600');
+      type(el, 'ded-start', '01/12/2026');
       await settle();
       button(el, 'Agregar descuento').click();
       const req = ctrl.expectOne(url);
@@ -277,6 +277,104 @@ describe('ExpedientePage', () => {
       req.flush({ data: { ...LOAN, status: 'cerrado', reopenedRunIds: [] } });
       await settle();
       ctrl.expectOne(url).flush({ data: [] });
+    });
+
+    it('edits an active deduction, with its start date fixed once discounted', async () => {
+      const { el, settle } = await withLoan();
+      button(el, 'Editar').click();
+      await settle();
+      expect(text(query(el, '#ded-dialog-title'))).toContain(
+        'Editar descuento',
+      );
+      expect(el.querySelector('#ded-kind')).toBeNull();
+      expect(el.querySelector('#ded-original')).toBeNull();
+      expect(query<HTMLInputElement>(el, '#ded-start').disabled).toBe(true);
+      expect(text(el)).toContain(
+        'Ya se descontó en una planilla aprobada: la fecha no cambia.',
+      );
+
+      type(el, 'ded-installment', '300');
+      button(el, 'Guardar cambios').click();
+      await settle();
+      expect(text(el)).toContain(
+        'La cuota no puede ser mayor que el monto total.',
+      );
+      ctrl.expectNone(`${url}/d1`);
+
+      type(el, 'ded-installment', '75.50');
+      button(el, 'Guardar cambios').click();
+      const req = ctrl.expectOne(`${url}/d1`);
+      expect(req.request.method).toBe('PATCH');
+      expect(req.request.body).toEqual({
+        description: 'Préstamo personal',
+        creditor: 'Caja de Ahorros',
+        installment: '75.50',
+        startDate: '2026-11-01',
+      });
+      req.flush({ data: { ...LOAN, reopenedRunIds: ['r8', 'r9'] } });
+      await settle();
+      ctrl.expectOne(url).flush({ data: [LOAN] });
+      await settle();
+      expect(text(query(el, '[role="status"]'))).toBe(
+        'Guardamos los cambios del descuento. 2 planillas volvieron a borrador para recalcularlas.',
+      );
+    });
+
+    it('asks for the creditor when the kind is «Acreedor»', async () => {
+      const { el, settle } = await withLoan();
+      button(el, 'Agregar').click();
+      await settle();
+      const kind = query<HTMLSelectElement>(el, '#ded-kind');
+      kind.value = 'acreedor';
+      kind.dispatchEvent(new Event('change'));
+      button(el, 'Agregar descuento').click();
+      await settle();
+      expect(text(el)).toContain('Escribe el acreedor.');
+      ctrl.expectNone(url);
+    });
+
+    it('shows a failed close in the dialog and keeps it open', async () => {
+      const { el, settle } = await withLoan();
+      button(el, 'Cerrar').click();
+      await settle();
+      type(el, 'ded-reason', 'Liquidó con el banco');
+      button(el, 'Cerrar descuento').click();
+      ctrl
+        .expectOne(`${url}/d1/close`)
+        .flush(
+          { code: 'FORBIDDEN', message: 'No tienes permiso para esta acción.' },
+          { status: 403, statusText: 'Forbidden' },
+        );
+      await settle();
+      expect(text(query(el, '.form-error'))).toBe(
+        'No tienes permiso para esta acción.',
+      );
+      expect(query<HTMLDialogElement>(el, 'dialog').open).toBe(true);
+    });
+
+    it('shows paid and closed ones without actions', async () => {
+      const { el } = await withLoan(undefined, [
+        { ...LOAN, status: 'pagado', balance: '0.00' },
+        {
+          ...LOAN,
+          id: 'd2',
+          kind: 'descuento_recurrente',
+          creditor: null,
+          description: 'Uniformes',
+          status: 'cerrado',
+          closedReason: 'Acuerdo con el colaborador',
+          movements: [],
+        },
+      ]);
+      const [paid, closed] = [...el.querySelectorAll('.ded-item')];
+      expect(text(query(paid as HTMLElement, '.pt-badge-info'))).toBe('Pagado');
+      expect(text(closed as HTMLElement)).toContain(
+        'Descuento recurrente · Uniformes',
+      );
+      expect(text(closed as HTMLElement)).toContain(
+        'Cerrado: Acuerdo con el colaborador',
+      );
+      expect(el.querySelector('.ded-actions')).toBeNull();
     });
 
     it('is read-only without colaboradores.gestionar', async () => {
