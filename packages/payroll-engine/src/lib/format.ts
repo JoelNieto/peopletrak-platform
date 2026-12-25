@@ -17,3 +17,11 @@ export function fmtBalboas(value: DecLike): string {
 export function fmtPct(value: string): string {
   return `${value}%`;
 }
+
+const MONTHS = 'ene feb mar abr may jun jul ago sep oct nov dic'.split(' ');
+
+/** "2026-11-03" → "3 nov 2026" */
+export function fmtDay(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${d} ${MONTHS[m - 1]} ${y}`;
+}

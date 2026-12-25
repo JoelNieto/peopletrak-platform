@@ -83,6 +83,11 @@ export const recurringDeductionStatus = pgEnum('recurring_deduction_status', [
   'pagado',
   'cerrado',
 ]);
+export const absenceStatus = pgEnum('absence_status', [
+  'registrada',
+  'aprobada',
+  'anulada',
+]);
 export const overtimeKind = pgEnum('overtime_kind', [
   'diurna',
   'nocturna',
@@ -494,6 +499,82 @@ export const recurringDeductionMovements = pgTable(
   ],
 );
 
+/**
+ * An absence of an employee (FR-AUS-01), both days included. Only approved
+ * ones reach payroll. `type` is a code of the `absenceTypes` legal table;
+ * `employerDays` and `tableVersion` keep the rule it was recorded with.
+ */
+export const absences = pgTable(
+  'absences',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id),
+    type: text('type').notNull(),
+    startDate: date('start_date').notNull(),
+    endDate: date('end_date').notNull(),
+    /** First days paid by the employer; the rest are discounted. Null: all paid. */
+    employerDays: smallint('employer_days'),
+    tableVersion: text('table_version').notNull(),
+    /** Number of the CSS certificate (incapacidades). */
+    certificate: text('certificate'),
+    notes: text('notes'),
+    status: absenceStatus('status').notNull().default('registrada'),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    approvedBy: text('approved_by'),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelledBy: text('cancelled_by'),
+    cancelledReason: text('cancelled_reason'),
+    createdBy: text('created_by').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('absences_employee_idx').on(t.employeeId, t.startDate),
+    index('absences_company_idx').on(t.companyId, t.status, t.startDate),
+    check(
+      'absences_dates',
+      sql`end_date >= start_date AND end_date - start_date < 366
+        AND (employer_days IS NULL OR employer_days BETWEEN 0 AND 366)`,
+    ),
+    check(
+      'absences_status',
+      sql`(status = 'registrada' AND approved_at IS NULL AND cancelled_at IS NULL)
+        OR (status = 'aprobada' AND approved_at IS NOT NULL AND cancelled_at IS NULL)
+        OR (status = 'anulada' AND cancelled_at IS NOT NULL AND cancelled_reason IS NOT NULL)`,
+    ),
+  ],
+);
+
+/**
+ * Each unpaid day an approved run discounted, once: written on approval and
+ * never changed, so a later run knows which days are still pending (RN-AUS-02).
+ */
+export const absenceDiscounts = pgTable(
+  'absence_discounts',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    absenceId: uuid('absence_id')
+      .notNull()
+      .references(() => absences.id),
+    payrollRunId: uuid('payroll_run_id')
+      .notNull()
+      .references(() => payrollRuns.id),
+    day: date('day').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('absence_discounts_day_uq').on(t.absenceId, t.day),
+    index('absence_discounts_run_idx').on(t.payrollRunId),
+  ],
+);
+
 // ── Audit ──────────────────────────────────────────────────────────────────
 /** Append-only: UPDATE and DELETE are rejected by trigger. */
 export const auditLog = pgTable(
@@ -530,4 +611,6 @@ export const TENANT_TABLES = [
   'payroll_novelties',
   'recurring_deductions',
   'recurring_deduction_movements',
+  'absences',
+  'absence_discounts',
 ] as const;

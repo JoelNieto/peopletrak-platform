@@ -173,14 +173,13 @@ export const appRoutes: Route[] = [
         loadComponent: () =>
           import('./planillas/planilla.page').then((m) => m.PlanillaPage),
       },
-      section('vacaciones', {
-        title: 'Vacaciones y ausencias',
-        subtitle: 'Saldos, calendario e incapacidades.',
-        icon: 'calendar',
-        emptyTitle: 'Sin vacaciones ni ausencias registradas',
-        emptyText:
-          'Aquí verás los saldos de cada colaborador y quién está fuera.',
-      }),
+      {
+        path: 'vacaciones',
+        title: 'Vacaciones y ausencias · Peopletrak',
+        canActivate: [companyGuard],
+        loadComponent: () =>
+          import('./vacaciones/vacaciones.page').then((m) => m.VacacionesPage),
+      },
       section('liquidaciones', {
         title: 'Liquidaciones',
         subtitle: 'Renuncia, despido y mutuo acuerdo.',

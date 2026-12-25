@@ -65,6 +65,7 @@ import {
   weekStart,
 } from './periods';
 import { addDays, shortDate } from '../common/dates';
+import { settleAbsences, unpaidAbsencesFor } from './absences';
 import { decimoPayslips, partidaWindow } from './decimo-runs';
 import {
   recurringDeductionsFor,
@@ -770,6 +771,20 @@ export class PayrollRunsService {
         run,
         staff.map((e) => e.id),
       );
+      const salaryOn = (employeeId: string, date: string) => {
+        const history = historyOf.get(employeeId) ?? [];
+        return (
+          [...history].reverse().find((h) => h.validFrom <= date) ?? history[0]
+        ).monthlySalary;
+      };
+      const absent = await unpaidAbsencesFor(
+        tx,
+        run,
+        window,
+        staff,
+        salaryOn,
+        tables,
+      );
       const period = { start: run.periodStart, end: run.periodEnd };
       // Every employee has a salary from the hire date (FR-COL-04), so none is skipped.
       const results = staff.map((e) =>
@@ -790,12 +805,11 @@ export class PayrollRunsService {
                 history,
               ),
               ...noveltyLines(own, {
-                salaryOn: (date) =>
-                  [...history].reverse().find((h) => h.validFrom <= date)
-                    ?.monthlySalary ?? history[0].monthlySalary,
+                salaryOn: (date) => salaryOn(e.id, date),
                 weeklyHours: e.weeklyHours,
                 tables,
               }),
+              absences: absent.get(e.id),
               recurringDeductions: owed.get(e.id),
               employerRiskRate: company.riskRate,
             },
@@ -891,11 +905,13 @@ export class PayrollRunsService {
         approvedBy: userId,
         approvedAt: new Date(),
       },
-      // The cuotas leave the saldos only now, in the same transaction (FR-NOV-02).
-      (tx, run) =>
-        run.kind === 'regular'
-          ? settleRecurringDeductions(tx, run)
-          : Promise.resolve(),
+      // The cuotas leave the saldos and the absence days are marked as
+      // discounted only now, in the same transaction (FR-NOV-02, FR-AUS-03).
+      async (tx, run) => {
+        if (run.kind !== 'regular') return;
+        await settleRecurringDeductions(tx, run);
+        await settleAbsences(tx, run);
+      },
     );
   }
 

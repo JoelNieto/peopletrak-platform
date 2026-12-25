@@ -97,6 +97,31 @@ export interface RecurringDeductionLimit {
   maxPercentOfGross: Percent | null;
 }
 
+/** Who pays the days of an absence (RN-AUS-01). */
+export type AbsencePayer = 'empleador' | 'empleador_css' | 'css' | 'nadie';
+
+export interface AbsenceType {
+  /** Stable identifier kept on the absence, e.g. `incapacidad`. */
+  code: string;
+  label: string;
+  paidBy: AbsencePayer;
+  /**
+   * First calendar days the employer pays; the rest are discounted at monthly
+   * salary ÷ 30. `null`: every day is paid.
+   */
+  employerDays: number | null;
+  /** The employer days may be changed on each absence, as its certificate says. */
+  employerDaysByCertificate: boolean;
+  /** A certificate number is required. */
+  requiresCertificate: boolean;
+  /** Days the law grants, for a warning when exceeded; `null` until confirmed. */
+  entitledDays: number | null;
+}
+
+export interface AbsenceTypesTable {
+  types: AbsenceType[];
+}
+
 export interface LegalTables {
   css: TableVersion<CssRates>[];
   seguroEducativo: TableVersion<SeguroEducativoRates>[];
@@ -104,6 +129,7 @@ export interface LegalTables {
   decimo: TableVersion<DecimoTable>[];
   overtime: TableVersion<OvertimeTable>[];
   recurringDeductionLimit: TableVersion<RecurringDeductionLimit>[];
+  absenceTypes: TableVersion<AbsenceTypesTable>[];
 }
 
 export type LegalTableCode = keyof LegalTables;

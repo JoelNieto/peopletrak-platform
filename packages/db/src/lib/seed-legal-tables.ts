@@ -40,6 +40,7 @@ export async function loadLegalTables(db: Database): Promise<LegalTables> {
     decimo: [],
     overtime: [],
     recurringDeductionLimit: [],
+    absenceTypes: [],
   };
   for (const r of rows) {
     const list = out[r.code as keyof LegalTables] as unknown[] | undefined;
