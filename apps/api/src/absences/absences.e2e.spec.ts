@@ -143,6 +143,7 @@ describe.skipIf(!base)('absences (e2e)', () => {
       .set(consulta)
       .expect(200);
     expect(types.body.data.map((t: { code: string }) => t.code)).toEqual([
+      'vacaciones',
       'incapacidad',
       'maternidad',
       'licencia_sin_sueldo',

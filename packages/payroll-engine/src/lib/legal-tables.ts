@@ -122,6 +122,19 @@ export interface AbsenceTypesTable {
   types: AbsenceType[];
 }
 
+/** Vacations (Código de Trabajo, arts. 54 and following). */
+export interface VacationTable {
+  /** Days earned by each full period… */
+  daysPerPeriod: number;
+  /** …of this many months of continuous work. */
+  periodMonths: number;
+  /** Months averaged to compare with the last salary (FR-VAC-04). */
+  averageMonths: number;
+  /** Pending days from which HR is warned, and the most that may pile up (FR-VAC-05). */
+  alertDays: number;
+  maxDays: number;
+}
+
 export interface LegalTables {
   css: TableVersion<CssRates>[];
   seguroEducativo: TableVersion<SeguroEducativoRates>[];
@@ -130,6 +143,7 @@ export interface LegalTables {
   overtime: TableVersion<OvertimeTable>[];
   recurringDeductionLimit: TableVersion<RecurringDeductionLimit>[];
   absenceTypes: TableVersion<AbsenceTypesTable>[];
+  vacation: TableVersion<VacationTable>[];
 }
 
 export type LegalTableCode = keyof LegalTables;

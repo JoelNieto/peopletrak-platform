@@ -231,6 +231,15 @@ export const employees = pgTable(
     status: employeeStatus('status').notNull().default('activo'),
     /** Set only by an approved settlement (liquidación). */
     terminationDate: date('termination_date'),
+    /**
+     * Pending vacation days at the end of a date, for service before
+     * Peopletrak (FR-VAC-08). Without it, days count from the hire date.
+     */
+    vacationOpeningDate: date('vacation_opening_date'),
+    vacationOpeningDays: numeric('vacation_opening_days', {
+      precision: 6,
+      scale: 2,
+    }),
     /** Transfer between companies of the same tenant = exit + linked re-hire. */
     transferredFromEmployeeId: uuid('transferred_from_employee_id'),
     createdAt: createdAt(),
@@ -242,6 +251,10 @@ export const employees = pgTable(
     uniqueIndex('employees_active_person_uq')
       .on(t.organizationId, t.idDocumentHash)
       .where(sql`status = 'activo'`),
+    check(
+      'employees_vacation_opening',
+      sql`(vacation_opening_date IS NULL) = (vacation_opening_days IS NULL)`,
+    ),
   ],
 );
 
@@ -575,6 +588,30 @@ export const absenceDiscounts = pgTable(
   ],
 );
 
+/**
+ * The run that paid an approved vacation, in full (FR-VAC-04). Insert-only,
+ * one per vacation: it is never paid twice.
+ */
+export const vacationPayments = pgTable(
+  'vacation_payments',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    absenceId: uuid('absence_id')
+      .notNull()
+      .references(() => absences.id),
+    payrollRunId: uuid('payroll_run_id')
+      .notNull()
+      .references(() => payrollRuns.id),
+    days: smallint('days').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('vacation_payments_absence_uq').on(t.absenceId),
+    index('vacation_payments_run_idx').on(t.payrollRunId),
+  ],
+);
+
 // ── Audit ──────────────────────────────────────────────────────────────────
 /** Append-only: UPDATE and DELETE are rejected by trigger. */
 export const auditLog = pgTable(
@@ -613,4 +650,5 @@ export const TENANT_TABLES = [
   'recurring_deduction_movements',
   'absences',
   'absence_discounts',
+  'vacation_payments',
 ] as const;

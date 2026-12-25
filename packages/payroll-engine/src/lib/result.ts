@@ -25,6 +25,8 @@ export interface PayLine {
   };
   /** Set on the salary line: the unpaid days it discounts, by absence (FR-AUS-03). */
   absences?: { id: string; days: IsoDate[] }[];
+  /** Set on a vacation line: the vacations it pays, in full (FR-VAC-04). */
+  vacation?: { id: string; days: number };
 }
 
 export type AlertCode =
@@ -36,7 +38,9 @@ export type AlertCode =
   /** A recurring deduction was cut by the legal limit on recurring deductions. */
   | 'DEDUCTION_LIMIT_CAPPED'
   /** Unpaid days of closed periods that did not fit in this salary: they stay for the next payroll. */
-  | 'ABSENCE_CARRIED_OVER';
+  | 'ABSENCE_CARRIED_OVER'
+  /** Vacations that began before the first payroll: discounted here, but paid outside. */
+  | 'VACATION_PAID_OUTSIDE';
 
 export interface PayAlert {
   code: AlertCode;
@@ -61,4 +65,6 @@ export interface PayslipResult {
   /** Table code → version used. Stored with the payroll so it can be recalculated exactly. */
   tableVersions: Record<string, string>;
   alerts: PayAlert[];
+  /** Pending vacation days at the period end; set when the run is approved (FR-VAC-07). */
+  vacationBalance?: { days: number; date: IsoDate };
 }

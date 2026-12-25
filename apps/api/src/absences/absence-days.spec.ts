@@ -108,6 +108,17 @@ describe('absencesInRun', () => {
     ).toMatchObject({ wholePeriod: true, late: [] });
   });
 
+  it('never treats vacations as a whole unpaid period: they are paid apart', () => {
+    expect(
+      split({
+        pending: pending('2026-12-01', '2026-12-15').map((d) => ({
+          ...d,
+          vacation: true,
+        })),
+      }),
+    ).toMatchObject({ wholePeriod: false, late: [] });
+  });
+
   it('leaves out days after the employee left', () => {
     expect(
       split({

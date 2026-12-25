@@ -27,6 +27,7 @@ import {
   recurringDeductionMovements,
   recurringDeductions,
   payrollRuns,
+  vacationPayments,
 } from './schema';
 import { loadLegalTables, seedLegalTables } from './seed-legal-tables';
 
@@ -541,6 +542,73 @@ describe.skipIf(!url)('database (PostgreSQL)', () => {
         /already discounted/,
       );
       await update({ endDate: '2027-03-03' });
+    });
+
+    it('pays vacations once, and freezes the paid ones', async () => {
+      const [emp] = await withTenant(app.db, ORG_A, (tx) =>
+        tx.select().from(employees),
+      );
+      const [run] = await withTenant(app.db, ORG_A, (tx) =>
+        tx.select().from(payrollRuns),
+      );
+      const [vacation] = await withTenant(app.db, ORG_A, (tx) =>
+        tx
+          .insert(absences)
+          .values({
+            organizationId: ORG_A,
+            companyId: CO_A,
+            employeeId: emp.id,
+            type: 'vacaciones',
+            startDate: '2027-05-03',
+            endDate: '2027-05-07',
+            employerDays: 0,
+            tableVersion: 'Vacaciones 2026',
+            status: 'aprobada',
+            approvedAt: new Date(),
+            createdBy: 'u1',
+          })
+          .returning(),
+      );
+      const payment = {
+        organizationId: ORG_A,
+        absenceId: vacation.id,
+        payrollRunId: run.id,
+        days: 5,
+      };
+      const pay = (org: string) =>
+        withTenant(app.db, org, (tx) =>
+          tx.insert(vacationPayments).values(payment),
+        );
+      await expectDbError(pay(ORG_B), /row-level security/);
+      await pay(ORG_A);
+      await expectDbError(pay(ORG_A), /vacation_payments_absence_uq/);
+      expect(
+        await withTenant(app.db, ORG_B, (tx) =>
+          tx.select().from(vacationPayments),
+        ),
+      ).toEqual([]);
+      await expectDbError(
+        withTenant(app.db, ORG_A, (tx) => tx.delete(vacationPayments)),
+        /permission denied/,
+      );
+      await expectDbError(
+        withTenant(app.db, ORG_A, (tx) =>
+          tx
+            .update(absences)
+            .set({ endDate: '2027-05-05' })
+            .where(eq(absences.id, vacation.id)),
+        ),
+        /already paid/,
+      );
+      await expectDbError(
+        withTenant(app.db, ORG_A, (tx) =>
+          tx
+            .update(employees)
+            .set({ vacationOpeningDays: '10' })
+            .where(eq(employees.id, emp.id)),
+        ),
+        /employees_vacation_opening/,
+      );
     });
   });
 

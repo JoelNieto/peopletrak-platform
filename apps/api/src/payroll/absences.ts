@@ -5,6 +5,7 @@ import {
   payrollLines,
   payrollRuns,
   type Tx,
+  vacationPayments,
 } from '@peopletrak/db';
 import type {
   LegalTables,
@@ -14,7 +15,8 @@ import type {
 } from '@peopletrak/payroll-engine';
 import { and, asc, eq, inArray, lte, ne } from 'drizzle-orm';
 import { absencesInRun, unpaidDays } from '../absences/absence-days';
-import { findAbsenceType } from '../absences/absence-types';
+import { findAbsenceType, VACATION } from '../absences/absence-types';
+import { daysBetween } from './periods';
 
 type RunRef = {
   id: string;
@@ -115,6 +117,7 @@ export async function unpaidAbsencesFor(
             day,
             monthlySalary: salaryOn(e.id, day),
             tableVersion: a.tableVersion,
+            ...(a.type === VACATION && { vacation: true }),
           })),
       );
     if (pending.length === 0) continue;
@@ -133,8 +136,8 @@ export async function unpaidAbsencesFor(
 }
 
 /**
- * On approval, records the days each payslip discounted, so no other run
- * discounts them again. Runs inside the approval transaction, with the run
+ * On approval, records the days each payslip discounted and the vacations it
+ * paid, so no other run takes them again. Runs inside the approval transaction, with the run
  * locked. If an absence was annulled or shortened, or another run took one of
  * the days first, the payslips are stale and the approval is refused.
  */
@@ -143,11 +146,11 @@ export async function settleAbsences(tx: Tx, run: RunRef): Promise<void> {
     .select({ result: payrollLines.result })
     .from(payrollLines)
     .where(eq(payrollLines.payrollRunId, run.id));
-  const taken = lines.flatMap((l) =>
-    (l.result as PayslipResult).lines.flatMap((x) => x.absences ?? []),
-  );
-  if (taken.length === 0) return;
-  const ids = taken.map((t) => t.id);
+  const payLines = lines.flatMap((l) => (l.result as PayslipResult).lines);
+  const taken = payLines.flatMap((x) => x.absences ?? []);
+  const paid = payLines.flatMap((x) => x.vacation ?? []);
+  if (taken.length === 0 && paid.length === 0) return;
+  const ids = [...new Set([...taken, ...paid].map((t) => t.id))];
   const current = await tx
     .select()
     .from(absences)
@@ -163,27 +166,54 @@ export async function settleAbsences(tx: Tx, run: RunRef): Promise<void> {
     .from(absenceDiscounts)
     .where(inArray(absenceDiscounts.absenceId, ids));
   const done = new Set(discounted.map((d) => `${d.absenceId}|${d.day}`));
-  const stale = taken.some((t) => {
-    const a = byId.get(t.id);
-    return (
-      a?.status !== 'aprobada' ||
-      t.days.some((day) => day > a.endDate || done.has(`${t.id}|${day}`))
-    );
-  });
+  const alreadyPaid = new Set(
+    (
+      await tx
+        .select({ id: vacationPayments.absenceId })
+        .from(vacationPayments)
+        .where(inArray(vacationPayments.absenceId, ids))
+    ).map((p) => p.id),
+  );
+  const stale =
+    taken.some((t) => {
+      const a = byId.get(t.id);
+      return (
+        a?.status !== 'aprobada' ||
+        t.days.some((day) => day > a.endDate || done.has(`${t.id}|${day}`))
+      );
+    }) ||
+    paid.some((p) => {
+      const a = byId.get(p.id);
+      return (
+        a?.status !== 'aprobada' ||
+        alreadyPaid.has(p.id) ||
+        daysBetween(a.startDate, a.endDate) + 1 !== p.days
+      );
+    });
   if (stale)
     throw new ConflictException({
       code: 'ABSENCES_CHANGED',
       message:
-        'Las ausencias cambiaron desde que se calculó la planilla: otra planilla ya descontó esos días o se anuló una ausencia. Devuélvela a borrador y vuelve a calcularla.',
+        'Las vacaciones o ausencias cambiaron desde que se calculó la planilla: otra planilla ya tomó esos días o se anuló una. Devuélvela a borrador y vuelve a calcularla.',
     });
-  await tx.insert(absenceDiscounts).values(
-    taken.flatMap((t) =>
-      t.days.map((day) => ({
+  if (taken.length)
+    await tx.insert(absenceDiscounts).values(
+      taken.flatMap((t) =>
+        t.days.map((day) => ({
+          organizationId: run.organizationId,
+          absenceId: t.id,
+          payrollRunId: run.id,
+          day,
+        })),
+      ),
+    );
+  if (paid.length)
+    await tx.insert(vacationPayments).values(
+      paid.map((p) => ({
         organizationId: run.organizationId,
-        absenceId: t.id,
+        absenceId: p.id,
         payrollRunId: run.id,
-        day,
+        days: p.days,
       })),
-    ),
-  );
+    );
 }
