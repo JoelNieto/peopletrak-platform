@@ -39,6 +39,10 @@ import {
 import { FieldError } from './field-error';
 import { Icon } from './icon';
 
+/** Space between the field and its calendar, and from it to the window's edge. */
+const GAP = 4;
+const MARGIN = 8;
+
 /**
  * Date field (FRD-09): types and shows DD/MM/AAAA in any browser, with a
  * Monday-first calendar. The form value is always `AAAA-MM-DD` or empty.
@@ -96,6 +100,7 @@ import { Icon } from './icon';
       <div class="df-backdrop" aria-hidden="true"></div>
       <div
         class="df-pop"
+        popover="manual"
         role="dialog"
         aria-modal="true"
         [attr.aria-label]="dialogLabel()"
@@ -244,12 +249,14 @@ import { Icon } from './icon';
       display: none;
     }
 
+    /* A popover: in the top layer, no dialog or scrolling box clips it. */
     .df-pop {
-      position: absolute;
-      top: calc(40px + var(--space-1));
-      left: 0;
-      z-index: 41;
+      position: fixed;
+      inset: var(--df-top, 0) auto auto var(--df-left, 0);
+      margin: 0;
       width: 312px;
+      max-height: 100dvh;
+      overflow: auto;
       box-sizing: border-box;
       padding: var(--space-3);
       background: var(--surface-raised);
@@ -399,11 +406,7 @@ import { Icon } from './icon';
         background: var(--scrim);
       }
       .df-pop {
-        position: fixed;
-        top: auto;
-        right: 0;
-        bottom: 0;
-        left: 0;
+        inset: auto 0 0;
         width: auto;
         padding: var(--space-2) var(--space-4) var(--space-6);
         border: 0;
@@ -546,6 +549,19 @@ export class DateField implements ControlValueAccessor, Validator {
     untracked(() => this.onValidatorChange());
   });
 
+  /** Keeps the calendar by its field while the page, or a dialog, scrolls. */
+  private readonly follow = effect((onCleanup) => {
+    if (!this.open()) return;
+    const place = () => this.place();
+    // Captured: a scroll inside a dialog does not bubble.
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+    onCleanup(() => {
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('resize', place);
+    });
+  });
+
   // ControlValueAccessor
   writeValue(iso: string | null): void {
     this.value.set(iso ?? '');
@@ -617,7 +633,7 @@ export class DateField implements ControlValueAccessor, Validator {
     const start = parsed && 'iso' in parsed ? parsed.iso : this.today;
     this.active.set(clampDate(start, this.min(), this.max()));
     this.open.set(true);
-    this.focusActiveDay();
+    this.showCalendar(true, true);
   }
 
   protected close(refocus = true) {
@@ -713,17 +729,48 @@ export class DateField implements ControlValueAccessor, Validator {
 
   private moveTo(iso: string, focus: boolean) {
     this.active.set(clampDate(iso, this.min(), this.max()));
-    if (focus) this.focusActiveDay();
+    this.showCalendar(focus);
   }
 
-  private focusActiveDay() {
+  /** Once rendered: a month may have more weeks than the last, so it is placed again. */
+  private showCalendar(focus: boolean, opening = false) {
     afterNextRender(
-      () =>
-        this.host.nativeElement
-          .querySelector<HTMLElement>('.df-day[tabindex="0"]')
-          ?.focus(),
+      () => {
+        const pop = this.pop();
+        if (!pop) return;
+        // Without popover support it still shows, as a plain fixed box.
+        if (opening) pop.showPopover?.();
+        this.place();
+        if (focus)
+          pop
+            .querySelector<HTMLElement>('.df-day[tabindex="0"]')
+            ?.focus({ preventScroll: true });
+      },
       { injector: this.injector },
     );
+  }
+
+  /** Below the field, or above it when only there it fits; always inside the window. */
+  private place() {
+    const pop = this.pop();
+    const field = this.field()?.getBoundingClientRect();
+    if (!pop || !field) return;
+    const { offsetWidth: width, offsetHeight: height } = pop;
+    const below = field.bottom + GAP;
+    const above = field.top - GAP - height;
+    const lastTop = window.innerHeight - height - MARGIN;
+    const top = below > lastTop && above >= MARGIN ? above : below;
+    const inside = (at: number, last: number) =>
+      Math.max(MARGIN, Math.min(at, last));
+    pop.style.setProperty('--df-top', `${inside(top, lastTop)}px`);
+    pop.style.setProperty(
+      '--df-left',
+      `${inside(field.left, document.documentElement.clientWidth - width - MARGIN)}px`,
+    );
+  }
+
+  private pop(): HTMLElement | null {
+    return this.host.nativeElement.querySelector('.df-pop');
   }
 
   private field(): HTMLInputElement | null {

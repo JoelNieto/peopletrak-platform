@@ -375,4 +375,54 @@ describe('DateField', () => {
     await key(month, 'Tab'); // in the middle, the browser moves focus
     expect(document.activeElement).toBe(month);
   });
+
+  it('opens over any dialog, by the field and inside the window (FR-FEC-16)', async () => {
+    const show = vi.fn();
+    const proto = HTMLElement.prototype;
+    const original = Object.getOwnPropertyDescriptor(proto, 'showPopover');
+    Object.defineProperty(proto, 'showPopover', {
+      value: show,
+      configurable: true,
+    });
+    vi.spyOn(proto, 'offsetWidth', 'get').mockReturnValue(312);
+    vi.spyOn(proto, 'offsetHeight', 'get').mockReturnValue(360);
+    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(
+      1000,
+    );
+    vi.stubGlobal('innerHeight', 800);
+    try {
+      const { el, field, openCalendar, settle } = await render();
+      const at = (left: number, top: number) =>
+        vi
+          .spyOn(field(), 'getBoundingClientRect')
+          .mockReturnValue(new DOMRect(left, top, 180, 40));
+      const place = (pop: HTMLElement) => [
+        pop.style.getPropertyValue('--df-left'),
+        pop.style.getPropertyValue('--df-top'),
+      ];
+      at(100, 200);
+      const pop = await openCalendar();
+      expect(pop.getAttribute('popover')).toBe('manual');
+      expect(show).toHaveBeenCalledTimes(1);
+      expect(place(pop)).toEqual(['100px', '244px']);
+      // Near the right edge it moves left; low in the window it opens above.
+      at(900, 600);
+      window.dispatchEvent(new Event('resize'));
+      expect(place(pop)).toEqual(['680px', '236px']);
+      // A dialog scrolled under it; no room above nor below.
+      at(100, 300);
+      vi.stubGlobal('innerHeight', 500);
+      el.dispatchEvent(new Event('scroll'));
+      expect(place(pop)).toEqual(['100px', '132px']);
+      // Another month is placed again, without opening it twice.
+      query<HTMLButtonElement>(el, '[aria-label="Mes siguiente"]').click();
+      await settle();
+      expect(show).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+      if (original) Object.defineProperty(proto, 'showPopover', original);
+      else Reflect.deleteProperty(proto, 'showPopover');
+    }
+  });
 });
