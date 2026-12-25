@@ -16,6 +16,8 @@ import type { Pool } from 'pg';
 import { createDb, withTenant, type Database } from './client';
 import { prepareTestDatabase } from './test-database';
 import {
+  absenceDiscounts,
+  absences,
   auditLog,
   companies,
   employees,
@@ -450,6 +452,95 @@ describe.skipIf(!url)('database (PostgreSQL)', () => {
           tx.select().from(recurringDeductionMovements),
         ),
       ).toEqual([]);
+    });
+  });
+
+  describe('absences (FR-AUS-01/02)', () => {
+    it('isolates absences and freezes the approved and discounted ones', async () => {
+      const [emp] = await withTenant(app.db, ORG_A, (tx) =>
+        tx.select().from(employees),
+      );
+      const values = {
+        organizationId: ORG_A,
+        companyId: CO_A,
+        employeeId: emp.id,
+        type: 'injustificada',
+        startDate: '2027-03-01',
+        endDate: '2027-03-05',
+        employerDays: 0,
+        tableVersion: 'Ausencias 2026',
+        createdBy: 'u1',
+      };
+      const [absence] = await withTenant(app.db, ORG_A, (tx) =>
+        tx.insert(absences).values(values).returning(),
+      );
+      expect(
+        await withTenant(app.db, ORG_B, (tx) => tx.select().from(absences)),
+      ).toEqual([]);
+      await expectDbError(
+        withTenant(app.db, ORG_B, (tx) => tx.insert(absences).values(values)),
+        /row-level security/,
+      );
+      const update = (set: Partial<typeof absences.$inferInsert>) =>
+        withTenant(app.db, ORG_A, (tx) =>
+          tx.update(absences).set(set).where(eq(absences.id, absence.id)),
+        );
+      await expectDbError(update({ endDate: '2027-02-01' }), /absences_dates/);
+      await expectDbError(update({ status: 'aprobada' }), /absences_status/);
+      await update({ status: 'aprobada', approvedAt: new Date() });
+      await expectDbError(
+        update({ endDate: '2027-03-09' }),
+        /only ends earlier or is annulled/,
+      );
+
+      const [run] = await withTenant(app.db, ORG_A, (tx) =>
+        tx
+          .insert(payrollRuns)
+          .values({
+            organizationId: ORG_A,
+            companyId: CO_A,
+            frequency: 'quincenal',
+            periodStart: '2027-03-01',
+            periodEnd: '2027-03-15',
+            payDate: '2027-03-15',
+            cutoffDate: '2027-03-15',
+          })
+          .returning(),
+      );
+      const discount = {
+        organizationId: ORG_A,
+        absenceId: absence.id,
+        payrollRunId: run.id,
+        day: '2027-03-03',
+      };
+      const insert = () =>
+        withTenant(app.db, ORG_A, (tx) =>
+          tx.insert(absenceDiscounts).values(discount),
+        );
+      await insert();
+      await expectDbError(insert(), /absence_discounts_day_uq/);
+      await expectDbError(
+        withTenant(app.db, ORG_A, (tx) => tx.delete(absenceDiscounts)),
+        /permission denied/,
+      );
+      expect(
+        await withTenant(app.db, ORG_B, (tx) =>
+          tx.select().from(absenceDiscounts),
+        ),
+      ).toEqual([]);
+      await expectDbError(
+        update({
+          status: 'anulada',
+          cancelledAt: new Date(),
+          cancelledReason: 'x',
+        }),
+        /already discounted/,
+      );
+      await expectDbError(
+        update({ endDate: '2027-03-02' }),
+        /already discounted/,
+      );
+      await update({ endDate: '2027-03-03' });
     });
   });
 

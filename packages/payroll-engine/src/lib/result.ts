@@ -23,6 +23,8 @@ export interface PayLine {
     balanceBefore: Amount;
     balanceAfter: Amount;
   };
+  /** Set on the salary line: the unpaid days it discounts, by absence (FR-AUS-03). */
+  absences?: { id: string; days: IsoDate[] }[];
 }
 
 export type AlertCode =
@@ -32,7 +34,9 @@ export type AlertCode =
   /** A recurring deduction was cut so the net pay does not go below zero. */
   | 'RECURRING_DEDUCTION_CAPPED'
   /** A recurring deduction was cut by the legal limit on recurring deductions. */
-  | 'DEDUCTION_LIMIT_CAPPED';
+  | 'DEDUCTION_LIMIT_CAPPED'
+  /** Unpaid days of closed periods that did not fit in this salary: they stay for the next payroll. */
+  | 'ABSENCE_CARRIED_OVER';
 
 export interface PayAlert {
   code: AlertCode;

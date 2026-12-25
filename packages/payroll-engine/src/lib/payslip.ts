@@ -1,5 +1,5 @@
 import { Dec } from './decimal';
-import { fmtAmount, fmtPct } from './format';
+import { fmtAmount, fmtDay, fmtPct } from './format';
 import {
   marginalWithholding,
   projectAnnualIncome,
@@ -56,6 +56,34 @@ export interface RecurringDeduction {
   balance: Amount;
 }
 
+/** One day of an approved absence the employer does not pay (FR-AUS-03). */
+export interface UnpaidAbsenceDay {
+  absenceId: string;
+  /** What the payslip calls it: «Licencia sin sueldo». */
+  label: string;
+  day: IsoDate;
+  /** Salary in force that day: the day is worth it ÷ 30. */
+  monthlySalary: Amount;
+  /** Version of the absence types table the absence was recorded with. */
+  tableVersion: string;
+}
+
+/** The unpaid absence days of an employee that enter a payslip, each list oldest first. */
+export interface UnpaidAbsences {
+  /** Days of this payroll, up to its cut-off. */
+  days: UnpaidAbsenceDay[];
+  /**
+   * Absent every day of this payroll: the whole salary of the period is
+   * discounted, whatever its days (a quincena has 13 to 16, not always 15).
+   */
+  wholePeriod: boolean;
+  /**
+   * Days of payrolls already closed (RN-AUS-02): only the whole days that fit
+   * in what is left of the salary are discounted; the rest stay pending.
+   */
+  late: UnpaidAbsenceDay[];
+}
+
 /** A stretch of the period paid at one monthly salary, both days included. */
 export interface SalarySpan {
   monthlySalary: Amount;
@@ -81,6 +109,8 @@ export interface RegularPayslipInput {
    * Days before hire or after exit are left out of `salarySpans` instead.
    */
   unpaidDays?: number;
+  /** Unpaid days of approved absences (FR-AUS-03), on top of `unpaidDays`. */
+  absences?: UnpaidAbsences;
   extraEarnings?: ExtraEarning[];
   otherDeductions?: OtherDeduction[];
   /**
@@ -114,6 +144,65 @@ function tryVersion<T>(
   return (versions ?? []).some(covers)
     ? selectVersion('recurringDeductionLimit', versions ?? [], date)
     : undefined;
+}
+
+/**
+ * Takes the unpaid absence days off the salary earned: the days of this
+ * payroll first, then the late ones that fit in what is left.
+ */
+function discountAbsences(earned: Dec, absences: UnpaidAbsences | undefined) {
+  if (!absences) return { salary: earned, formula: '', taken: [], pending: 0 };
+  const worth = (days: UnpaidAbsenceDay[]) =>
+    Dec.sum(days.map((d) => Dec.of(d.monthlySalary).div(DAYS_PER_MONTH)));
+  let salary = absences.wholePeriod
+    ? Dec.ZERO
+    : Dec.max(earned.sub(worth(absences.days)), 0);
+  // Compared in cents: ÷ 30 leaves a remainder that would push out the last day.
+  let fit = 0;
+  while (
+    fit < absences.late.length &&
+    !worth(absences.late.slice(0, fit + 1))
+      .round2()
+      .gt(salary.round2())
+  )
+    fit++;
+  const late = absences.late.slice(0, fit);
+  salary = Dec.max(salary.sub(worth(late)), 0);
+  return {
+    salary,
+    formula:
+      describeAbsences(absences.days, absences.wholePeriod) +
+      describeAbsences(late),
+    taken: [...absences.days, ...late],
+    pending: absences.late.length - fit,
+  };
+}
+
+/** « − 1,000.00 ÷ 30 × 3 días (Licencia sin sueldo, 3 nov 2026 al 5 nov 2026)». */
+function describeAbsences(days: UnpaidAbsenceDay[], wholePeriod = false) {
+  const groups: UnpaidAbsenceDay[][] = [];
+  for (const d of days) {
+    const last = groups[groups.length - 1];
+    const before = last?.[last.length - 1];
+    if (
+      before?.absenceId === d.absenceId &&
+      before.monthlySalary === d.monthlySalary &&
+      daysInclusive(before.day, d.day) === 2
+    )
+      last.push(d);
+    else groups.push([d]);
+  }
+  const text = (g: UnpaidAbsenceDay[]) =>
+    `${g[0].label}, ${fmtDay(g[0].day)}` +
+    (g.length > 1 ? ` al ${fmtDay(g[g.length - 1].day)}` : '');
+  if (wholePeriod)
+    return ` − período completo (${groups.map(text).join('; ')})`;
+  return groups
+    .map(
+      (g) =>
+        ` − ${fmtAmount(g[0].monthlySalary)} ÷ ${DAYS_PER_MONTH} × ${g.length} ${g.length === 1 ? 'día' : 'días'} (${text(g)})`,
+    )
+    .join('');
 }
 
 /** Calculates one employee's regular (quincenal or mensual) payslip. */
@@ -158,15 +247,18 @@ export function calculateRegularPayslip(
   });
   const unpaidDays = input.unpaidDays ?? 0;
   const unpaidAmount = monthly.div(DAYS_PER_MONTH).mul(unpaidDays);
-  const salary = Dec.max(
-    Dec.sum(parts.map((p) => p.amount)).sub(unpaidAmount),
-    0,
-  ).round2();
+  const absent = discountAbsences(
+    Dec.max(Dec.sum(parts.map((p) => p.amount)).sub(unpaidAmount), 0),
+    input.absences,
+  );
+  const absenceVersion = absent.taken[absent.taken.length - 1]?.tableVersion;
+  const salary = absent.salary.round2();
   const salaryFormula =
     (parts.length ? parts.map((p) => p.formula).join(' + ') : '0.00') +
     (unpaidDays > 0
       ? ` − ${fmtAmount(monthly)} ÷ ${DAYS_PER_MONTH} × ${unpaidDays} días no remunerados`
-      : '');
+      : '') +
+    absent.formula;
   lines.push({
     code: 'SALARIO',
     label:
@@ -175,6 +267,17 @@ export function calculateRegularPayslip(
     amount: salary.toFixed2(),
     base: monthly.toFixed2(),
     formula: salaryFormula,
+    ...(absenceVersion && {
+      tableVersion: absenceVersion,
+      absences: [...new Set(absent.taken.map((d) => d.absenceId))].map(
+        (id) => ({
+          id,
+          days: absent.taken
+            .filter((d) => d.absenceId === id)
+            .map((d) => d.day),
+        }),
+      ),
+    }),
   });
 
   let cssBase = salary;
@@ -257,6 +360,13 @@ export function calculateRegularPayslip(
 
   // ── Loans and recurring deductions (FR-NOV-02) ──────────────────────────
   const alerts: PayAlert[] = [];
+  if (absent.pending > 0) {
+    const one = absent.pending === 1;
+    alerts.push({
+      code: 'ABSENCE_CARRIED_OVER',
+      message: `${one ? 'Queda 1 día' : `Quedan ${absent.pending} días`} de ausencia de períodos anteriores sin descontar porque el salario de este período no alcanza. ${one ? 'Se descuenta' : 'Se descuentan'} en la planilla siguiente.`,
+    });
+  }
   const recurring = input.recurringDeductions ?? [];
   const limit = recurring.length
     ? tryVersion(tables.recurringDeductionLimit, date)
@@ -385,6 +495,7 @@ export function calculateRegularPayslip(
       isr: isr.version,
       ...extraTables,
       ...(limit && { recurringDeductionLimit: limit.version }),
+      ...(absenceVersion && { absenceTypes: absenceVersion }),
     },
     alerts,
   };

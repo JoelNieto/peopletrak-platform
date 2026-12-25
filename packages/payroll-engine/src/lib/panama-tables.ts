@@ -99,7 +99,8 @@ export const PANAMA_TABLES: LegalTables = {
         surcharges: { diurna: '25', nocturna: '50', mixta_nocturna: '75' },
       },
     },
-  ], // No legal cap is recorded yet: null means no limit (open question #34).
+  ],
+  // No legal cap is recorded yet: null means no limit (open question #34).
   recurringDeductionLimit: [
     {
       version: 'Descuentos recurrentes 2026',
@@ -109,6 +110,65 @@ export const PANAMA_TABLES: LegalTables = {
       source:
         'Sin límite registrado; pendiente de confirmar con el asesor laboral',
       data: { maxPercentOfGross: null },
+    },
+  ],
+  // Provisional until the labour advisor confirms each type (open question #36).
+  absenceTypes: [
+    {
+      version: 'Ausencias 2026',
+      validFrom: '2026-01-01',
+      validTo: null,
+      status: 'active',
+      source: 'PRD «Ausencias»; pendiente de validar con el asesor laboral',
+      data: {
+        types: [
+          {
+            code: 'incapacidad',
+            label: 'Incapacidad',
+            paidBy: 'empleador_css',
+            employerDays: 3,
+            employerDaysByCertificate: true,
+            requiresCertificate: true,
+            entitledDays: null,
+          },
+          {
+            code: 'maternidad',
+            label: 'Licencia de maternidad',
+            paidBy: 'css',
+            employerDays: 0,
+            employerDaysByCertificate: false,
+            requiresCertificate: false,
+            entitledDays: 98,
+          },
+          {
+            code: 'licencia_sin_sueldo',
+            label: 'Licencia sin sueldo',
+            paidBy: 'nadie',
+            employerDays: 0,
+            employerDaysByCertificate: false,
+            requiresCertificate: false,
+            entitledDays: null,
+          },
+          {
+            code: 'permiso_remunerado',
+            label: 'Permiso remunerado',
+            paidBy: 'empleador',
+            employerDays: null,
+            employerDaysByCertificate: false,
+            requiresCertificate: false,
+            entitledDays: null,
+          },
+          {
+            code: 'injustificada',
+            label: 'Ausencia injustificada',
+            paidBy: 'nadie',
+            employerDays: 0,
+            employerDaysByCertificate: false,
+            requiresCertificate: false,
+            entitledDays: null,
+          },
+        ],
+      },
     },
   ],
 };

@@ -167,6 +167,74 @@ export interface RecurringDeductionInput {
   startDate: string;
 }
 
+export type AbsenceStatus = 'registrada' | 'aprobada' | 'anulada';
+
+/** An absence of an employee, both days included (FR-AUS-01). */
+export interface Absence {
+  id: string;
+  employeeId: string;
+  firstName: string;
+  lastName: string;
+  position: string;
+  type: string;
+  typeLabel: string;
+  startDate: string;
+  endDate: string;
+  days: number;
+  /** Days discounted from the salary: the ones the employer does not pay. */
+  unpaidDays: number;
+  /** First days paid by the employer; null when all are. */
+  employerDays: number | null;
+  certificate: string | null;
+  notes: string | null;
+  status: AbsenceStatus;
+  cancelledReason: string | null;
+  warning: string | null;
+  /** Approved runs that already discounted days of it. */
+  discounts: {
+    payrollRunId: string;
+    periodStart: string;
+    periodEnd: string;
+    days: number;
+    lastDay: string;
+  }[];
+}
+
+export interface AbsenceListMeta {
+  page: number;
+  pageSize: number;
+  total: number;
+  counts: Record<AbsenceStatus | 'todas', number>;
+}
+
+/** A type of the `absenceTypes` legal table (FR-AUS-05). */
+export interface AbsenceType {
+  code: string;
+  label: string;
+  employerDays: number | null;
+  employerDaysByCertificate: boolean;
+  requiresCertificate: boolean;
+  entitledDays: number | null;
+}
+
+export interface AbsenceStaff {
+  id: string;
+  firstName: string;
+  lastName: string;
+  position: string;
+  hireDate: string;
+}
+
+export interface AbsenceInput {
+  employeeId?: string;
+  type: string;
+  startDate: string;
+  endDate: string;
+  employerDays?: number;
+  certificate?: string;
+  notes: string;
+}
+
 export interface SalaryChangeResult {
   entry: SalaryHistoryEntry;
   reopenedRunIds: string[];
@@ -309,6 +377,7 @@ export interface RunAlert {
     | 'ZERO_GROSS'
     | 'RECURRING_DEDUCTION_CAPPED'
     | 'DEDUCTION_LIMIT_CAPPED'
+    | 'ABSENCE_CARRIED_OVER'
     | 'NO_BANK_ACCOUNT'
     | 'OVERTIME_DAILY_LIMIT'
     | 'OVERTIME_WEEKLY_LIMIT';

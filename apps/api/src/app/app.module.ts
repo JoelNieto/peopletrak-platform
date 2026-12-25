@@ -12,6 +12,8 @@ import { DbModule } from '../db/db.module';
 import { EmailService } from '../email/email.service';
 import { EmployeesController } from '../employees/employees.controller';
 import { EmployeesService } from '../employees/employees.service';
+import { AbsencesController } from '../absences/absences.controller';
+import { AbsencesService } from '../absences/absences.service';
 import { RecurringDeductionsController } from '../employees/recurring-deductions.controller';
 import { RecurringDeductionsService } from '../employees/recurring-deductions.service';
 import { SalaryService } from '../employees/salary.service';
@@ -54,6 +56,7 @@ import { ConfigModule } from './config.module';
     EmployeeImportController,
     EmployeesController,
     RecurringDeductionsController,
+    AbsencesController,
     PayrollController,
     CompanyPayrollRunsController,
     PayrollRunsController,
@@ -81,6 +84,7 @@ import { ConfigModule } from './config.module';
     EmployeesService,
     SalaryService,
     RecurringDeductionsService,
+    AbsencesService,
     MembersService,
     EmployeeImportService,
     EmailService,
