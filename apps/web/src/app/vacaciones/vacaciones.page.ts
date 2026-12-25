@@ -256,6 +256,26 @@ const plural = (n: number) => `${fmtInt(n)} ${n === 1 ? 'día' : 'días'}`;
                       </td>
                       <td>
                         {{ effect(a) }}
+                        @for (d of a.returns; track d.payrollRunId) {
+                          <span class="pt-cell-sub"
+                            >{{ plural(d.days) }} sin tomar: se
+                            {{ d.days === 1 ? 'descontó' : 'descontaron' }} en
+                            la planilla del {{ fmtDate(d.periodStart) }} al
+                            {{ fmtDate(d.periodEnd) }}</span
+                          >
+                        }
+                        @if (a.daysToReturn) {
+                          <span class="pt-cell-sub warning"
+                            ><pt-icon name="warning" [size]="16" />{{
+                              plural(a.daysToReturn)
+                            }}
+                            sin tomar: se
+                            {{
+                              a.daysToReturn === 1 ? 'descuenta' : 'descuentan'
+                            }}
+                            en la planilla siguiente</span
+                          >
+                        }
                         @for (d of a.discounts; track d.payrollRunId) {
                           <span class="pt-cell-sub"
                             >{{ plural(d.days) }} en la planilla del
@@ -295,11 +315,7 @@ const plural = (n: number) => `${fmtInt(n)} ${n === 1 ? 'día' : 'días'}`;
                                 Editar
                               </button>
                             }
-                            @if (
-                              a.status === 'aprobada' &&
-                              a.days > 1 &&
-                              !a.payment
-                            ) {
+                            @if (a.status === 'aprobada' && a.days > 1) {
                               <button
                                 type="button"
                                 class="pt-btn pt-btn-ghost pt-btn-sm"
@@ -311,8 +327,7 @@ const plural = (n: number) => `${fmtInt(n)} ${n === 1 ? 'día' : 'días'}`;
                             }
                             @if (
                               a.status !== 'anulada' &&
-                              !a.discounts.length &&
-                              !a.payment
+                              (!a.discounts.length || a.payment)
                             ) {
                               <button
                                 type="button"
@@ -384,7 +399,15 @@ const plural = (n: number) => `${fmtInt(n)} ${n === 1 ? 'día' : 'días'}`;
               @case ('approve') {
                 {{ approval(t) }}
               }
+              @case ('end') {
+                @if (t.payment) {
+                  {{ notTaken }}
+                }
+              }
               @case ('cancel') {
+                @if (t.payment) {
+                  {{ notTaken }}
+                }
                 No se puede deshacer; si hace falta, regístrala otra vez.
               }
             }
@@ -886,10 +909,11 @@ export class VacacionesPage {
   protected readonly affects = computed(
     () => this.mode() === 'approve' || this.target()?.status === 'aprobada',
   );
-  /** Not before the last day an approved run discounted. */
+  /** Not before the last day an approved run discounted, unless it was paid too. */
   protected readonly firstEnd = computed(() => {
     const t = this.target();
     if (!t) return null;
+    if (t.payment) return t.startDate;
     return (
       [t.startDate, ...t.discounts.map((d) => d.lastDay)].sort().at(-1) ?? null
     );
@@ -923,6 +947,9 @@ export class VacacionesPage {
     }
     return a.unpaidDays ? `Descuenta ${plural(a.unpaidDays)}` : 'Sin descuento';
   }
+
+  protected readonly notTaken =
+    'Ya se pagaron: lo de los días que no tome se le descuenta en la planilla siguiente, y los días vuelven a su saldo.';
 
   protected approval(a: Absence): string {
     return a.type === VACATION ? VACATION_TEXT : discountText(a.unpaidDays);
