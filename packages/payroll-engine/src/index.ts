@@ -7,3 +7,4 @@ export * from './lib/result';
 export * from './lib/payslip';
 export * from './lib/decimo';
 export * from './lib/overtime';
+export * from './lib/vacations';

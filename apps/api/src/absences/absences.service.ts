@@ -7,11 +7,13 @@ import {
 import {
   absenceDiscounts,
   absences,
+  companies,
   type Database,
   employees,
   loadLegalTables,
   payrollRuns,
   type Tx,
+  vacationPayments,
   withTenant,
 } from '@peopletrak/db';
 import {
@@ -29,7 +31,7 @@ import { DB } from '../db/db.module';
 import { reopenRunsEndingFrom } from '../employees/salary.service';
 import { fieldError } from '../payroll/payroll-runs.service';
 import { eachDay, unpaidDays } from './absence-days';
-import { findAbsenceType } from './absence-types';
+import { findAbsenceType, VACATION, VACATION_TYPE } from './absence-types';
 import type {
   CancelAbsenceInput,
   CreateAbsenceInput,
@@ -37,6 +39,12 @@ import type {
   ListAbsencesQuery,
   UpdateAbsenceInput,
 } from './absences.schemas';
+import {
+  approvedVacations,
+  balanceOn,
+  payingPeriodEnd,
+  vacationTableOn,
+} from './vacation-balance';
 
 type Row = typeof absences.$inferSelect;
 export type AbsenceStatus = Row['status'];
@@ -60,7 +68,7 @@ export interface AbsenceView {
   notes: string | null;
   status: AbsenceStatus;
   cancelledReason: string | null;
-  /** Longer than the days the law grants for its type. */
+  /** Longer than the days the law grants, or than the vacation days earned. */
   warning: string | null;
   /** Approved runs that already discounted days of it. */
   discounts: {
@@ -70,6 +78,12 @@ export interface AbsenceView {
     days: number;
     lastDay: string;
   }[];
+  /** Vacations: the approved run that paid them, in full. */
+  payment: {
+    payrollRunId: string;
+    periodStart: string;
+    periodEnd: string;
+  } | null;
 }
 
 export interface AbsenceChange {
@@ -92,13 +106,17 @@ export interface AbsenceListMeta {
 export class AbsencesService {
   constructor(@Inject(DB) private readonly db: Database) {}
 
-  /** The types in force today, for the form (FR-AUS-05). */
+  /** Vacations and the absence types in force today, for the form (FR-AUS-05). */
   async types(m: MembershipContext, companyId: string): Promise<AbsenceType[]> {
     const tables = await loadLegalTables(this.db);
     await withTenant(this.db, m.organizationId, (tx) =>
       assertCompanyAccess(tx, m, companyId),
     );
-    return versionOn(tables, todayInPanama())?.data.types ?? [];
+    const today = todayInPanama();
+    return [
+      ...(vacationTableOn(tables, today) ? [VACATION_TYPE] : []),
+      ...(versionOn(tables, today)?.data.types ?? []),
+    ];
   }
 
   /** Active employees, to choose who is absent. */
@@ -242,6 +260,7 @@ export class AbsencesService {
   ): Promise<AbsenceChange> {
     return this.change(m, companyId, absenceId, async (tx, before) => {
       this.assertStatus(before, ['aprobada'], 'terminar antes');
+      await this.assertUnpaid(tx, absenceId);
       if (input.endDate < before.startDate || input.endDate >= before.endDate)
         throw fieldError(
           'endDate',
@@ -266,6 +285,7 @@ export class AbsencesService {
   ): Promise<AbsenceChange> {
     return this.change(m, companyId, absenceId, async (tx, before) => {
       this.assertStatus(before, ['registrada', 'aprobada'], 'anular');
+      await this.assertUnpaid(tx, absenceId);
       if (await this.lastDiscounted(tx, absenceId))
         throw new ConflictException({
           code: 'ABSENCE_DISCOUNTED',
@@ -318,7 +338,7 @@ export class AbsencesService {
           ? await reopenRunsEndingFrom(
               tx,
               companyId,
-              before.startDate,
+              await this.firstRunEnd(tx, row),
               'regular',
             )
           : [];
@@ -369,13 +389,19 @@ export class AbsencesService {
         'endDate',
         `La fecha debe ser hasta el ${shortDate(limit)}.`,
       );
-    const table = versionOn(tables, input.startDate);
+    const vacation = input.type === VACATION;
+    const absenceTable = versionOn(tables, input.startDate);
+    const table = vacation
+      ? vacationTableOn(tables, input.startDate)
+      : absenceTable;
     if (!table)
       throw fieldError(
         'startDate',
-        `No hay tabla legal de ausencias vigente el ${shortDate(input.startDate)}.`,
+        `No hay tabla legal de ${vacation ? 'vacaciones' : 'ausencias'} vigente el ${shortDate(input.startDate)}.`,
       );
-    const type = table.data.types.find((t) => t.code === input.type);
+    const type = vacation
+      ? VACATION_TYPE
+      : absenceTable?.data.types.find((t) => t.code === input.type);
     if (!type) throw fieldError('type', 'Elige un tipo de ausencia.');
     if (type.requiresCertificate && !input.certificate)
       throw fieldError('certificate', 'Escribe el número del certificado.');
@@ -422,6 +448,31 @@ export class AbsencesService {
       });
   }
 
+  /** Paid vacations stay as they are: undoing them takes an adjustment (FR-CIC-11). */
+  private async assertUnpaid(tx: Tx, absenceId: string) {
+    const [payment] = await tx
+      .select({ id: vacationPayments.id })
+      .from(vacationPayments)
+      .where(eq(vacationPayments.absenceId, absenceId));
+    if (payment)
+      throw new ConflictException({
+        code: 'VACATION_PAID',
+        message:
+          'Una planilla aprobada ya pagó estas vacaciones: no se pueden cambiar ni anular.',
+      });
+  }
+
+  /** The earliest period end of the runs an approved absence can change. */
+  private async firstRunEnd(tx: Tx, row: Row): Promise<string> {
+    if (row.type !== VACATION) return row.startDate;
+    const [company] = await tx
+      .select({ frequency: companies.payFrequency })
+      .from(companies)
+      .where(eq(companies.id, row.companyId));
+    // Vacations are paid by the run before they start (FR-VAC-04).
+    return payingPeriodEnd(row.startDate, company.frequency);
+  }
+
   private async lastDiscounted(tx: Tx, absenceId: string) {
     const [last] = await tx
       .select({ day: absenceDiscounts.day })
@@ -448,6 +499,9 @@ export class AbsencesService {
         firstName: employees.firstName,
         lastName: employees.lastName,
         position: employees.position,
+        hireDate: employees.hireDate,
+        vacationOpeningDate: employees.vacationOpeningDate,
+        vacationOpeningDays: employees.vacationOpeningDays,
       })
       .from(employees)
       .where(
@@ -473,7 +527,46 @@ export class AbsencesService {
         ),
       )
       .orderBy(asc(payrollRuns.periodStart), asc(absenceDiscounts.day));
+    const payments = await tx
+      .select({
+        absenceId: vacationPayments.absenceId,
+        payrollRunId: payrollRuns.id,
+        periodStart: payrollRuns.periodStart,
+        periodEnd: payrollRuns.periodEnd,
+      })
+      .from(vacationPayments)
+      .innerJoin(payrollRuns, eq(payrollRuns.id, vacationPayments.payrollRunId))
+      .where(
+        inArray(
+          vacationPayments.absenceId,
+          rows.map((r) => r.id),
+        ),
+      );
+    const paymentOf = new Map(
+      payments.map(({ absenceId, ...run }) => [absenceId, run]),
+    );
+    const vacations = await approvedVacations(
+      tx,
+      rows.filter((r) => r.type === VACATION).map((r) => r.employeeId),
+    );
     const personOf = new Map(people.map((p) => [p.id, p]));
+    /** More vacation days than the ones earned by the day before they start. */
+    const overdrawn = (r: Row, days: number): string | null => {
+      const person = personOf.get(r.employeeId);
+      const table = vacationTableOn(tables, r.startDate)?.data;
+      if (r.status === 'anulada' || paymentOf.has(r.id) || !person || !table)
+        return null;
+      const { vacationOpeningDate: opening } = person;
+      if (opening && r.startDate <= opening) return null;
+      const others = (vacations.get(r.employeeId) ?? []).filter(
+        (v) => v.id !== r.id,
+      );
+      const eve = addDays(r.startDate, -1);
+      const { available } = balanceOn(person, others, eve, table);
+      return days > available
+        ? `Pasa de los ${Math.max(0, available)} días que tendrá disponibles.`
+        : null;
+    };
     return rows.map((r) => {
       const person = personOf.get(r.employeeId);
       const type = findAbsenceType(tables, r);
@@ -502,10 +595,13 @@ export class AbsencesService {
         status: r.status,
         cancelledReason: r.cancelledReason,
         warning:
-          type?.entitledDays && days > type.entitledDays
-            ? `Pasa de los ${type.entitledDays} días con derecho.`
-            : null,
+          r.type === VACATION
+            ? overdrawn(r, days)
+            : type?.entitledDays && days > type.entitledDays
+              ? `Pasa de los ${type.entitledDays} días con derecho.`
+              : null,
         discounts: [...discounts.values()],
+        payment: paymentOf.get(r.id) ?? null,
       };
     });
   }

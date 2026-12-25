@@ -68,7 +68,9 @@ export function absencesInRun(input: {
   const late = pending.filter((d) => d.day < window.from && wasClosed(d.day));
   if (days.length === 0 && late.length === 0) return undefined;
 
-  const absent = new Set(days.map((d) => d.day));
+  // Vacations are paid apart: only absences leave the whole period unpaid, so
+  // a 13-day quincena on vacation keeps the 2 days the ÷ 30 leaves out.
+  const absent = new Set(days.filter((d) => !d.vacation).map((d) => d.day));
   const employed = (from: string, to: string) =>
     eachDay(
       from > input.hireDate ? from : input.hireDate,

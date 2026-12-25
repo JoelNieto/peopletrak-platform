@@ -71,6 +71,7 @@ import {
   recurringDeductionsFor,
   settleRecurringDeductions,
 } from './recurring-deductions';
+import { recordVacationBalances, vacationsFor } from './vacations';
 
 type RunRow = typeof payrollRuns.$inferSelect;
 export type PayrollStatus = RunRow['status'];
@@ -785,6 +786,7 @@ export class PayrollRunsService {
         salaryOn,
         tables,
       );
+      const onVacation = await vacationsFor(tx, run, staff, tables);
       const period = { start: run.periodStart, end: run.periodEnd };
       // Every employee has a salary from the hire date (FR-COL-04), so none is skipped.
       const results = staff.map((e) =>
@@ -792,7 +794,8 @@ export class PayrollRunsService {
           const history = historyOf.get(e.id) ?? [];
           const monthlySalary = history[history.length - 1].monthlySalary;
           const own = novelties.filter((n) => n.employeeId === e.id);
-          return calculateRegularPayslip(
+          const vacations = onVacation.get(e.id);
+          const result = calculateRegularPayslip(
             {
               employeeId: e.id,
               monthlySalary,
@@ -810,11 +813,18 @@ export class PayrollRunsService {
                 tables,
               }),
               absences: absent.get(e.id),
+              vacations: vacations?.payments,
               recurringDeductions: owed.get(e.id),
               employerRiskRate: company.riskRate,
             },
             tables,
           );
+          if (vacations?.paidOutside)
+            result.alerts.push({
+              code: 'VACATION_PAID_OUTSIDE',
+              message: vacations.paidOutside,
+            });
+          return result;
         }),
       );
 
@@ -894,7 +904,8 @@ export class PayrollRunsService {
   }
 
   /** Approves a run in review; from here on it is immutable (RN-CIC-02). */
-  approve(m: MembershipContext, userId: string, runId: string) {
+  async approve(m: MembershipContext, userId: string, runId: string) {
+    const tables = await loadLegalTables(this.db);
     return this.transition(
       m,
       runId,
@@ -905,12 +916,14 @@ export class PayrollRunsService {
         approvedBy: userId,
         approvedAt: new Date(),
       },
-      // The cuotas leave the saldos and the absence days are marked as
-      // discounted only now, in the same transaction (FR-NOV-02, FR-AUS-03).
+      // The cuotas leave the saldos, the absence days are marked as discounted
+      // and the vacations as paid only now, in the same transaction
+      // (FR-NOV-02, FR-AUS-03, FR-VAC-04).
       async (tx, run) => {
         if (run.kind !== 'regular') return;
         await settleRecurringDeductions(tx, run);
         await settleAbsences(tx, run);
+        await recordVacationBalances(tx, run, tables);
       },
     );
   }

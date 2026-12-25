@@ -171,4 +171,22 @@ export const PANAMA_TABLES: LegalTables = {
       },
     },
   ],
+  // The limit and its warning are provisional (open question #37).
+  vacation: [
+    {
+      version: 'Vacaciones 2026',
+      validFrom: '2026-01-01',
+      validTo: null,
+      status: 'active',
+      source:
+        'Código de Trabajo art. 54; máximo acumulable pendiente de confirmar con el asesor laboral',
+      data: {
+        daysPerPeriod: 30,
+        periodMonths: 11,
+        averageMonths: 11,
+        alertDays: 45,
+        maxDays: 60,
+      },
+    },
+  ],
 };

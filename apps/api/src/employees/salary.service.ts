@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  companies,
   type Database,
   employees,
   employeeSalaryHistory,
@@ -19,6 +20,7 @@ import type { MembershipContext } from '../auth/request-context';
 import { isUniqueViolation } from '../common/pg-errors';
 import { assertCompanyAccess } from '../companies/companies.service';
 import { DB } from '../db/db.module';
+import { reopenFromForSalary } from '../payroll/vacations';
 import type { SalaryChangeInput } from './employees.schemas';
 import { shortDate, todayInPanama } from '../common/dates';
 
@@ -149,10 +151,19 @@ export class SalaryService {
         }
 
         // Runs calculated with the old salary go back to draft (like FR-CIC-05).
+        const [company] = await tx
+          .select({ frequency: companies.payFrequency })
+          .from(companies)
+          .where(eq(companies.id, companyId));
         const reopenedRunIds = await reopenRunsEndingFrom(
           tx,
           companyId,
-          input.validFrom,
+          await reopenFromForSalary(
+            tx,
+            employeeId,
+            input.validFrom,
+            company.frequency,
+          ),
         );
 
         return { entry, reopenedRunIds };

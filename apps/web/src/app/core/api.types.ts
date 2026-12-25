@@ -198,6 +198,48 @@ export interface Absence {
     days: number;
     lastDay: string;
   }[];
+  /** Vacations: the approved run that paid them, in full (FR-VAC-04). */
+  payment: {
+    payrollRunId: string;
+    periodStart: string;
+    periodEnd: string;
+  } | null;
+}
+
+/** Vacation days of an employee today (FR-VAC-02). */
+export interface VacationBalance {
+  employeeId: string;
+  firstName: string;
+  lastName: string;
+  position: string;
+  hireDate: string;
+  earned: number;
+  taken: number;
+  scheduled: number;
+  pending: number;
+  /** Pending − scheduled. */
+  available: number;
+  nextPeriod: string;
+  opening: { date: string; days: number } | null;
+  needsOpening: boolean;
+  level: 'normal' | 'cerca' | 'maximo';
+}
+
+export interface VacationBalancesMeta {
+  date: string;
+  alertDays: number;
+  maxDays: number;
+}
+
+export interface VacationCalendarItem {
+  id: string;
+  employeeId: string;
+  firstName: string;
+  lastName: string;
+  position: string;
+  startDate: string;
+  endDate: string;
+  status: 'registrada' | 'aprobada';
 }
 
 export interface AbsenceListMeta {
@@ -378,6 +420,7 @@ export interface RunAlert {
     | 'RECURRING_DEDUCTION_CAPPED'
     | 'DEDUCTION_LIMIT_CAPPED'
     | 'ABSENCE_CARRIED_OVER'
+    | 'VACATION_PAID_OUTSIDE'
     | 'NO_BANK_ACCOUNT'
     | 'OVERTIME_DAILY_LIMIT'
     | 'OVERTIME_WEEKLY_LIMIT';

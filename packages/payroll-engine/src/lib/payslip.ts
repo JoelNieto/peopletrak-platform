@@ -15,6 +15,7 @@ import {
   type TableVersion,
 } from './legal-tables';
 import type { PayAlert, PayLine, PayslipResult } from './result';
+import { type VacationPayment, vacationPay } from './vacations';
 
 export type PayFrequency = 'quincenal' | 'mensual';
 
@@ -56,7 +57,10 @@ export interface RecurringDeduction {
   balance: Amount;
 }
 
-/** One day of an approved absence the employer does not pay (FR-AUS-03). */
+/**
+ * One day of an approved absence the salary does not cover (FR-AUS-03). A
+ * vacation day is one too: it is paid on its own line (FR-VAC-04).
+ */
 export interface UnpaidAbsenceDay {
   absenceId: string;
   /** What the payslip calls it: «Licencia sin sueldo». */
@@ -64,8 +68,10 @@ export interface UnpaidAbsenceDay {
   day: IsoDate;
   /** Salary in force that day: the day is worth it ÷ 30. */
   monthlySalary: Amount;
-  /** Version of the absence types table the absence was recorded with. */
+  /** Version of the legal table the absence was recorded with. */
   tableVersion: string;
+  /** Its table is `vacation`, not `absenceTypes`. */
+  vacation?: boolean;
 }
 
 /** The unpaid absence days of an employee that enter a payslip, each list oldest first. */
@@ -111,6 +117,8 @@ export interface RegularPayslipInput {
   unpaidDays?: number;
   /** Unpaid days of approved absences (FR-AUS-03), on top of `unpaidDays`. */
   absences?: UnpaidAbsences;
+  /** Vacations paid on this payslip, each in full (FR-VAC-04). */
+  vacations?: VacationPayment[];
   extraEarnings?: ExtraEarning[];
   otherDeductions?: OtherDeduction[];
   /**
@@ -251,7 +259,14 @@ export function calculateRegularPayslip(
     Dec.max(Dec.sum(parts.map((p) => p.amount)).sub(unpaidAmount), 0),
     input.absences,
   );
-  const absenceVersion = absent.taken[absent.taken.length - 1]?.tableVersion;
+  const lastVersion = (vacation: boolean) =>
+    [...absent.taken].reverse().find((d) => !!d.vacation === vacation)
+      ?.tableVersion;
+  const absenceVersion = lastVersion(false);
+  const vacationVersion =
+    input.vacations?.[input.vacations.length - 1]?.tableVersion ??
+    lastVersion(true);
+  const salaryVersion = absenceVersion ?? lastVersion(true);
   const salary = absent.salary.round2();
   const salaryFormula =
     (parts.length ? parts.map((p) => p.formula).join(' + ') : '0.00') +
@@ -267,8 +282,8 @@ export function calculateRegularPayslip(
     amount: salary.toFixed2(),
     base: monthly.toFixed2(),
     formula: salaryFormula,
-    ...(absenceVersion && {
-      tableVersion: absenceVersion,
+    ...(salaryVersion && {
+      tableVersion: salaryVersion,
       absences: [...new Set(absent.taken.map((d) => d.absenceId))].map(
         (id) => ({
           id,
@@ -280,8 +295,26 @@ export function calculateRegularPayslip(
     }),
   });
 
-  let cssBase = salary;
-  let seBase = salary;
+  // Vacation pay stands in for the salary of those days, so it is taxed like it.
+  let vacationTotal = Dec.ZERO;
+  for (const v of input.vacations ?? []) {
+    const { base, amount, formula } = vacationPay(v);
+    lines.push({
+      code: 'VACACIONES',
+      label: 'Vacaciones',
+      kind: 'earning',
+      amount: amount.toFixed2(),
+      base: base.toFixed2(),
+      formula,
+      tableVersion: v.tableVersion,
+      vacation: { id: v.absenceId, days: v.days },
+    });
+    vacationTotal = vacationTotal.add(amount);
+  }
+  const ordinary = salary.add(vacationTotal);
+
+  let cssBase = ordinary;
+  let seBase = ordinary;
   let isrExtra = Dec.ZERO;
   const extraTables: Record<string, string> = {};
   for (const e of input.extraEarnings ?? []) {
@@ -329,7 +362,7 @@ export function calculateRegularPayslip(
   });
 
   const projection = projectAnnualIncome(monthly, isr.data);
-  const isrOnSalary = proportionalWithholding(salary, projection, isr.data);
+  const isrOnSalary = proportionalWithholding(ordinary, projection, isr.data);
   const isrOnExtras = marginalWithholding(isrExtra, projection, isr.data);
   const isrAmount = isrOnSalary.add(isrOnExtras).round2();
   lines.push({
@@ -340,7 +373,7 @@ export function calculateRegularPayslip(
     base: projection.toFixed2(),
     formula:
       `Proyección anual ${fmtAmount(projection)} (${fmtAmount(monthly)} × ${isr.data.projectionMonths})` +
-      ` · retención proporcional ${fmtAmount(salary)} / ${fmtAmount(projection)}` +
+      ` · retención proporcional ${fmtAmount(ordinary)} / ${fmtAmount(projection)}` +
       (isrExtra.gt(0)
         ? ` + marginal sobre ${fmtAmount(isrExtra)} adicionales`
         : ''),
@@ -496,6 +529,7 @@ export function calculateRegularPayslip(
       ...extraTables,
       ...(limit && { recurringDeductionLimit: limit.version }),
       ...(absenceVersion && { absenceTypes: absenceVersion }),
+      ...(vacationVersion && { vacation: vacationVersion }),
     },
     alerts,
   };

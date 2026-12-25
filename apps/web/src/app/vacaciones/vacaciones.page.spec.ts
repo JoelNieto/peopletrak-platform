@@ -30,6 +30,19 @@ const PENDING: Absence = {
   cancelledReason: null,
   warning: null,
   discounts: [],
+  payment: null,
+};
+const VACATION: Absence = {
+  ...PENDING,
+  id: 'a4',
+  type: 'vacaciones',
+  typeLabel: 'Vacaciones',
+  startDate: '2026-12-16',
+  endDate: '2026-12-30',
+  days: 15,
+  unpaidDays: 15,
+  employerDays: 0,
+  certificate: null,
 };
 const APPROVED: Absence = {
   ...PENDING,
@@ -83,6 +96,7 @@ const type = (
   ...over,
 });
 const TYPES: AbsenceType[] = [
+  type('vacaciones', 'Vacaciones'),
   type('incapacidad', 'Incapacidad', {
     employerDays: 3,
     employerDaysByCertificate: true,
@@ -245,7 +259,7 @@ describe('VacacionesPage', () => {
       'Sin descuento',
       'AnuladaSe registró dos veces',
     ]);
-    expect(text(query(el, '.pt-page-subtitle'))).toBe('1 ausencia por aprobar');
+    expect(text(query(el, '.pt-page-subtitle'))).toBe('1 por aprobar');
     // Days already discounted: it can end earlier, not be annulled.
     expect(text(must(el.querySelectorAll('.row-actions')[1]))).toBe(
       'Terminar antes',
@@ -254,7 +268,7 @@ describe('VacacionesPage', () => {
 
   it('is read-only without the permission or in an archived company', async () => {
     const { el } = await open([PENDING], { permissions: [] });
-    expect(el.textContent).not.toContain('Registrar ausencia');
+    expect(el.querySelector('.page-header button')).toBeNull();
     expect(el.querySelector('.row-actions')).toBeNull();
     TestBed.resetTestingModule();
     const archived = await open([PENDING], { archivedAt: '2026-12-01' });
@@ -263,17 +277,14 @@ describe('VacacionesPage', () => {
 
   it('registers an incapacidad, validating first and showing what it discounts', async () => {
     const t = await open([]);
-    expect(t.el.textContent).toContain('Sin ausencias registradas');
-    button(t.el, 'Registrar ausencia').click();
+    expect(t.el.textContent).toContain('Sin vacaciones ni ausencias');
+    button(t.el, 'Registrar').click();
     await t.render();
     await t.answerForm();
     await t.submit();
     const errors = [...t.el.querySelectorAll('pt-field-error')].map(text);
     expect(errors).toEqual(
-      expect.arrayContaining([
-        'Elige un colaborador.',
-        'Elige el tipo de ausencia.',
-      ]),
+      expect.arrayContaining(['Elige un colaborador.', 'Elige el tipo.']),
     );
     await t.set('#aus-employee', 'e1');
     await t.set('#aus-type', 'incapacidad');
@@ -314,6 +325,84 @@ describe('VacacionesPage', () => {
     expect(text(query(t.el, '.pt-alert-success'))).toContain(
       'Apruébala para que llegue a la planilla.',
     );
+  });
+
+  it('registers and approves vacations, saying how they are paid (FR-VAC-03/04)', async () => {
+    const t = await open([VACATION]);
+    expect(t.el.textContent).toContain(
+      'Se pagan en la planilla anterior a su inicio',
+    );
+    button(t.el, 'Registrar').click();
+    await t.render();
+    await t.answerForm();
+    await t.set('#aus-employee', 'e1');
+    await t.set('#aus-type', 'vacaciones');
+    await t.set('#aus-start', '16/12/2026');
+    await t.set('#aus-end', '30/12/2026');
+    expect(text(query(t.el, '#aus-summary'))).toBe(
+      '15 días calendario. Se pagan completas en la planilla anterior al primer día, y sus días se descuentan del salario.',
+    );
+    await t.submit();
+    const body = await t.reply('POST', BASE, { data: { reopenedRunIds: [] } });
+    expect(body).toEqual({
+      employeeId: 'e1',
+      type: 'vacaciones',
+      startDate: '2026-12-16',
+      endDate: '2026-12-30',
+      notes: '',
+    });
+    await t.answerList();
+    expect(text(query(t.el, '.pt-alert-success'))).toContain('Apruébalas');
+
+    await t.click('Aprobar Vacaciones de Ana Batista');
+    expect(text(t.dialog)).toContain('¿Aprobar estas vacaciones?');
+    await t.submit();
+    await t.reply('POST', `${BASE}/a4/approve`, {
+      data: { reopenedRunIds: [] },
+    });
+    await t.answerList();
+    expect(text(query(t.el, '.pt-alert-success'))).toBe(
+      'Aprobamos las vacaciones.',
+    );
+  });
+
+  it('leaves paid vacations without actions', async () => {
+    const { el } = await open([
+      {
+        ...VACATION,
+        status: 'aprobada',
+        payment: {
+          payrollRunId: 'r1',
+          periodStart: '2026-12-01',
+          periodEnd: '2026-12-15',
+        },
+      },
+      {
+        ...VACATION,
+        id: 'a5',
+        status: 'anulada',
+        cancelledReason: 'Cambio de fechas',
+      },
+    ]);
+    expect(el.textContent).toContain(
+      'Pagadas en la planilla del 1 dic 2026 al 15 dic 2026',
+    );
+    expect(el.textContent).toContain('Sin efecto');
+    expect(text(query(el, '.row-actions'))).toBe('');
+  });
+
+  it('switches to the balances and the calendar through the URL', async () => {
+    const { el } = await open([], { inputs: { vista: 'saldos' } });
+    ctrl.expectOne('/api/v1/companies/c1/vacations/balances');
+    expect(el.querySelector('pt-saldos')).not.toBeNull();
+    expect(el.querySelector('#ausencias-panel')).toBeNull();
+    expect(text(query(el, '[aria-current="page"]'))).toBe(
+      'Saldos de vacaciones',
+    );
+    TestBed.resetTestingModule();
+    const other = await open([], { inputs: { vista: 'calendario' } });
+    ctrl.expectOne((r) => r.url.endsWith('/vacations/calendar'));
+    expect(other.el.querySelector('pt-calendario')).not.toBeNull();
   });
 
   it('edits a registered absence and shows the problems the API finds', async () => {

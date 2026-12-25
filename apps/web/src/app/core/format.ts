@@ -23,3 +23,8 @@ export function fmtBalboas(amount: string | number): string {
 export function fmtInt(n: number): string {
   return intFmt.format(n);
 }
+
+/** 12.27 → "12.3": vacation days, which are earned by fractions. */
+export function fmtDays(n: number): string {
+  return n.toFixed(1).replace(/^-0\.0$/, '0.0');
+}

@@ -120,6 +120,13 @@
       "when": 1798158612142,
       "tag": "0016_absences",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798161599718,
+      "tag": "0017_vacations",
+      "breakpoints": true
     }
   ]
 }

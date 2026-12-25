@@ -26,6 +26,8 @@ import { addDays } from '../core/dates';
 import { fmtDate, fmtInt } from '../core/format';
 import { SessionStore, toUserFacing } from '../core/session.store';
 import { DateField } from '../ui/date-field';
+import { Calendario } from './calendario';
+import { Saldos } from './saldos';
 import { EmptyState } from '../ui/empty-state';
 import { FieldError } from '../ui/field-error';
 import { Icon } from '../ui/icon';
@@ -54,23 +56,33 @@ const FIELDS = [
   'reason',
 ] as const;
 type Field = (typeof FIELDS)[number];
+/** Vacations are registered and approved like an absence (FR-VAC-03). */
+const VACATION = 'vacaciones';
+const VIEWS = [
+  { id: 'solicitudes', label: 'Solicitudes' },
+  { id: 'saldos', label: 'Saldos de vacaciones' },
+  { id: 'calendario', label: 'Calendario' },
+] as const;
 type Mode = 'form' | 'approve' | 'end' | 'cancel';
 
 const plural = (n: number) => `${fmtInt(n)} ${n === 1 ? 'día' : 'días'}`;
 
 /**
- * Absences of the company's employees (FRD-06, FR-AUS-01/02): register,
- * approve, shorten and annul them. Only approved ones reach payroll.
+ * Vacations and absences of the company's employees (FRD-06): register,
+ * approve, shorten and annul them (only approved ones reach payroll), and see
+ * the vacation balances and calendar.
  */
 @Component({
   selector: 'pt-vacaciones',
   imports: [
     ReactiveFormsModule,
     RouterLink,
+    Calendario,
     DateField,
     EmptyState,
     FieldError,
     Icon,
+    Saldos,
   ],
   template: `
     <header class="page-header">
@@ -79,11 +91,7 @@ const plural = (n: number) => `${fmtInt(n)} ${n === 1 ? 'día' : 'días'}`;
         <p class="pt-page-subtitle">
           @if (meta(); as m) {
             <span class="pt-num">{{ fmtInt(m.counts.registrada) }}</span>
-            {{
-              m.counts.registrada === 1
-                ? 'ausencia por aprobar'
-                : 'ausencias por aprobar'
-            }}
+            por aprobar
           }
         </p>
       </div>
@@ -93,7 +101,7 @@ const plural = (n: number) => `${fmtInt(n)} ${n === 1 ? 'día' : 'días'}`;
           class="pt-btn pt-btn-primary"
           (click)="openForm(null)"
         >
-          <pt-icon name="plus" />Registrar ausencia
+          <pt-icon name="plus" />Registrar
         </button>
       }
     </header>
@@ -105,224 +113,260 @@ const plural = (n: number) => `${fmtInt(n)} ${n === 1 ? 'día' : 'días'}`;
       </div>
     }
 
-    <div class="pt-tabs" role="tablist" aria-label="Estado">
-      @for (tab of tabs; track tab.id; let i = $index) {
-        <button
-          type="button"
-          class="pt-tab"
-          role="tab"
-          [id]="'tab-' + tab.id"
-          [attr.aria-selected]="status() === tab.id"
-          [attr.tabindex]="status() === tab.id ? 0 : -1"
-          aria-controls="ausencias-panel"
-          (click)="setTab(tab.id)"
-          (keydown)="onTabKey($event, i)"
+    <nav class="views" aria-label="Vistas">
+      @for (v of views; track v.id) {
+        <a
+          class="view"
+          [routerLink]="[]"
+          [queryParams]="{ vista: v.id === 'solicitudes' ? null : v.id }"
+          [attr.aria-current]="view() === v.id ? 'page' : null"
+          >{{ v.label }}</a
         >
-          {{ tab.label }}
-          @if (meta(); as m) {
-            <span class="pt-tab-count">{{ fmtInt(m.counts[tab.id]) }}</span>
-          }
-        </button>
       }
-    </div>
+    </nav>
 
-    <div
-      id="ausencias-panel"
-      role="tabpanel"
-      class="panel"
-      [attr.aria-labelledby]="'tab-' + status()"
-    >
-      @if (absences.error()) {
-        <div class="pt-alert pt-alert-danger" role="alert">
-          <pt-icon name="warning" />
-          <p class="pt-alert-text">
-            No pudimos cargar las ausencias. Revisa tu conexión e inténtalo de
-            nuevo.
-          </p>
-          <button
-            type="button"
-            class="pt-btn pt-btn-secondary pt-btn-sm retry"
-            (click)="absences.reload()"
-          >
-            Reintentar
-          </button>
-        </div>
-      } @else if (!absences.hasValue()) {
-        <p class="pt-hint" aria-busy="true">Cargando ausencias…</p>
-      } @else if (rows().length === 0) {
-        <section class="pt-card">
-          @if (status() === 'todas') {
-            <pt-empty-state
-              icon="calendar"
-              title="Sin ausencias registradas"
-              text="Registra incapacidades, licencias, permisos y ausencias. Al aprobarlas, sus días sin pago se descuentan en la planilla."
-            />
-          } @else {
-            <pt-empty-state
-              icon="check"
-              title="Nada en esta pestaña"
-              text="No hay ausencias con este estado."
-            />
-          }
-        </section>
-      } @else {
-        <div class="pt-table-wrap" [attr.aria-busy]="absences.isLoading()">
-          <table class="pt-table">
-            <caption class="pt-visually-hidden">
-              Ausencias de
-              {{
-                company()?.legalName
-              }}
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Colaborador</th>
-                <th scope="col">Ausencia</th>
-                <th scope="col">Fechas</th>
-                <th scope="col">Efecto en planilla</th>
-                <th scope="col">Estado</th>
-                @if (canManage()) {
-                  <th scope="col">
-                    <span class="pt-visually-hidden">Acciones</span>
-                  </th>
-                }
-              </tr>
-            </thead>
-            <tbody>
-              @for (a of rows(); track a.id) {
-                <tr>
-                  <td>
-                    <a
-                      class="employee-link"
-                      [routerLink]="['/colaboradores', a.employeeId]"
-                      ><strong>{{ a.firstName }} {{ a.lastName }}</strong></a
-                    >
-                    <span class="pt-cell-sub">{{ a.position }}</span>
-                  </td>
-                  <td>
-                    {{ a.typeLabel }}
-                    @if (a.certificate) {
-                      <span class="pt-cell-sub"
-                        >Certificado
-                        <span class="pt-code">{{ a.certificate }}</span></span
-                      >
-                    }
-                    @if (a.notes) {
-                      <span class="pt-cell-sub">{{ a.notes }}</span>
-                    }
-                  </td>
-                  <td>
-                    <span class="pt-num">{{ dates(a) }}</span>
-                    <span class="pt-cell-sub">{{ plural(a.days) }}</span>
-                    @if (a.warning) {
-                      <span class="pt-cell-sub warning"
-                        ><pt-icon name="warning" [size]="16" />{{
-                          a.warning
-                        }}</span
-                      >
-                    }
-                  </td>
-                  <td>
-                    {{ effect(a) }}
-                    @for (d of a.discounts; track d.payrollRunId) {
-                      <span class="pt-cell-sub"
-                        >{{ plural(d.days) }} en la planilla del
-                        {{ fmtDate(d.periodStart) }} al
-                        {{ fmtDate(d.periodEnd) }}</span
-                      >
-                    }
-                  </td>
-                  <td>
-                    <span [class]="statusOf[a.status].badge">{{
-                      statusOf[a.status].label
-                    }}</span>
-                    @if (a.cancelledReason) {
-                      <span class="pt-cell-sub">{{ a.cancelledReason }}</span>
-                    }
-                  </td>
-                  @if (canManage()) {
-                    <td>
-                      <div class="row-actions">
-                        @if (a.status === 'registrada') {
-                          <button
-                            type="button"
-                            class="pt-btn pt-btn-secondary pt-btn-sm"
-                            [attr.aria-label]="'Aprobar ' + name(a)"
-                            (click)="openAction('approve', a)"
-                          >
-                            Aprobar
-                          </button>
-                          <button
-                            type="button"
-                            class="pt-btn pt-btn-ghost pt-btn-sm"
-                            [attr.aria-label]="'Editar ' + name(a)"
-                            (click)="openForm(a)"
-                          >
-                            Editar
-                          </button>
-                        }
-                        @if (a.status === 'aprobada' && a.days > 1) {
-                          <button
-                            type="button"
-                            class="pt-btn pt-btn-ghost pt-btn-sm"
-                            [attr.aria-label]="'Terminar antes ' + name(a)"
-                            (click)="openAction('end', a)"
-                          >
-                            Terminar antes
-                          </button>
-                        }
-                        @if (a.status !== 'anulada' && !a.discounts.length) {
-                          <button
-                            type="button"
-                            class="pt-btn pt-btn-ghost pt-btn-sm"
-                            [attr.aria-label]="'Anular ' + name(a)"
-                            (click)="openAction('cancel', a)"
-                          >
-                            Anular
-                          </button>
-                        }
-                      </div>
-                    </td>
-                  }
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-        @if (lastPage() > 1) {
-          <nav class="pt-pagination" aria-label="Paginación">
-            <span
-              >Página <span class="pt-num">{{ pagina() }}</span> de
-              <span class="pt-num">{{ lastPage() }}</span></span
-            >
-            <ul class="pt-pages">
-              <li>
-                <button
-                  type="button"
-                  class="pt-page"
-                  aria-label="Página anterior"
-                  [disabled]="pagina() <= 1"
-                  (click)="goTo(pagina() - 1)"
-                >
-                  <pt-icon name="chevronLeft" />
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  class="pt-page"
-                  aria-label="Página siguiente"
-                  [disabled]="pagina() >= lastPage()"
-                  (click)="goTo(pagina() + 1)"
-                >
-                  <pt-icon name="chevronRight" />
-                </button>
-              </li>
-            </ul>
-          </nav>
-        }
+    @switch (view()) {
+      @case ('saldos') {
+        <pt-saldos />
       }
-    </div>
+      @case ('calendario') {
+        <pt-calendario />
+      }
+      @default {
+        <div class="pt-tabs" role="tablist" aria-label="Estado">
+          @for (tab of tabs; track tab.id; let i = $index) {
+            <button
+              type="button"
+              class="pt-tab"
+              role="tab"
+              [id]="'tab-' + tab.id"
+              [attr.aria-selected]="status() === tab.id"
+              [attr.tabindex]="status() === tab.id ? 0 : -1"
+              aria-controls="ausencias-panel"
+              (click)="setTab(tab.id)"
+              (keydown)="onTabKey($event, i)"
+            >
+              {{ tab.label }}
+              @if (meta(); as m) {
+                <span class="pt-tab-count">{{ fmtInt(m.counts[tab.id]) }}</span>
+              }
+            </button>
+          }
+        </div>
+
+        <div
+          id="ausencias-panel"
+          role="tabpanel"
+          class="panel"
+          [attr.aria-labelledby]="'tab-' + status()"
+        >
+          @if (absences.error()) {
+            <div class="pt-alert pt-alert-danger" role="alert">
+              <pt-icon name="warning" />
+              <p class="pt-alert-text">
+                No pudimos cargar las ausencias. Revisa tu conexión e inténtalo
+                de nuevo.
+              </p>
+              <button
+                type="button"
+                class="pt-btn pt-btn-secondary pt-btn-sm retry"
+                (click)="absences.reload()"
+              >
+                Reintentar
+              </button>
+            </div>
+          } @else if (!absences.hasValue()) {
+            <p class="pt-hint" aria-busy="true">Cargando ausencias…</p>
+          } @else if (rows().length === 0) {
+            <section class="pt-card">
+              @if (status() === 'todas') {
+                <pt-empty-state
+                  icon="calendar"
+                  title="Sin vacaciones ni ausencias"
+                  text="Registra vacaciones, incapacidades, licencias, permisos y ausencias. Al aprobarlas, llegan a la planilla."
+                />
+              } @else {
+                <pt-empty-state
+                  icon="check"
+                  title="Nada en esta pestaña"
+                  text="No hay ausencias con este estado."
+                />
+              }
+            </section>
+          } @else {
+            <div class="pt-table-wrap" [attr.aria-busy]="absences.isLoading()">
+              <table class="pt-table">
+                <caption class="pt-visually-hidden">
+                  Vacaciones y ausencias de
+                  {{
+                    company()?.legalName
+                  }}
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Colaborador</th>
+                    <th scope="col">Tipo</th>
+                    <th scope="col">Fechas</th>
+                    <th scope="col">Efecto en planilla</th>
+                    <th scope="col">Estado</th>
+                    @if (canManage()) {
+                      <th scope="col">
+                        <span class="pt-visually-hidden">Acciones</span>
+                      </th>
+                    }
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (a of rows(); track a.id) {
+                    <tr>
+                      <td>
+                        <a
+                          class="employee-link"
+                          [routerLink]="['/colaboradores', a.employeeId]"
+                          ><strong
+                            >{{ a.firstName }} {{ a.lastName }}</strong
+                          ></a
+                        >
+                        <span class="pt-cell-sub">{{ a.position }}</span>
+                      </td>
+                      <td>
+                        {{ a.typeLabel }}
+                        @if (a.certificate) {
+                          <span class="pt-cell-sub"
+                            >Certificado
+                            <span class="pt-code">{{
+                              a.certificate
+                            }}</span></span
+                          >
+                        }
+                        @if (a.notes) {
+                          <span class="pt-cell-sub">{{ a.notes }}</span>
+                        }
+                      </td>
+                      <td>
+                        <span class="pt-num">{{ dates(a) }}</span>
+                        <span class="pt-cell-sub">{{ plural(a.days) }}</span>
+                        @if (a.warning) {
+                          <span class="pt-cell-sub warning"
+                            ><pt-icon name="warning" [size]="16" />{{
+                              a.warning
+                            }}</span
+                          >
+                        }
+                      </td>
+                      <td>
+                        {{ effect(a) }}
+                        @for (d of a.discounts; track d.payrollRunId) {
+                          <span class="pt-cell-sub"
+                            >{{ plural(d.days) }} en la planilla del
+                            {{ fmtDate(d.periodStart) }} al
+                            {{ fmtDate(d.periodEnd) }}</span
+                          >
+                        }
+                      </td>
+                      <td>
+                        <span [class]="statusOf[a.status].badge">{{
+                          statusOf[a.status].label
+                        }}</span>
+                        @if (a.cancelledReason) {
+                          <span class="pt-cell-sub">{{
+                            a.cancelledReason
+                          }}</span>
+                        }
+                      </td>
+                      @if (canManage()) {
+                        <td>
+                          <div class="row-actions">
+                            @if (a.status === 'registrada') {
+                              <button
+                                type="button"
+                                class="pt-btn pt-btn-secondary pt-btn-sm"
+                                [attr.aria-label]="'Aprobar ' + name(a)"
+                                (click)="openAction('approve', a)"
+                              >
+                                Aprobar
+                              </button>
+                              <button
+                                type="button"
+                                class="pt-btn pt-btn-ghost pt-btn-sm"
+                                [attr.aria-label]="'Editar ' + name(a)"
+                                (click)="openForm(a)"
+                              >
+                                Editar
+                              </button>
+                            }
+                            @if (
+                              a.status === 'aprobada' &&
+                              a.days > 1 &&
+                              !a.payment
+                            ) {
+                              <button
+                                type="button"
+                                class="pt-btn pt-btn-ghost pt-btn-sm"
+                                [attr.aria-label]="'Terminar antes ' + name(a)"
+                                (click)="openAction('end', a)"
+                              >
+                                Terminar antes
+                              </button>
+                            }
+                            @if (
+                              a.status !== 'anulada' &&
+                              !a.discounts.length &&
+                              !a.payment
+                            ) {
+                              <button
+                                type="button"
+                                class="pt-btn pt-btn-ghost pt-btn-sm"
+                                [attr.aria-label]="'Anular ' + name(a)"
+                                (click)="openAction('cancel', a)"
+                              >
+                                Anular
+                              </button>
+                            }
+                          </div>
+                        </td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            @if (lastPage() > 1) {
+              <nav class="pt-pagination" aria-label="Paginación">
+                <span
+                  >Página <span class="pt-num">{{ pagina() }}</span> de
+                  <span class="pt-num">{{ lastPage() }}</span></span
+                >
+                <ul class="pt-pages">
+                  <li>
+                    <button
+                      type="button"
+                      class="pt-page"
+                      aria-label="Página anterior"
+                      [disabled]="pagina() <= 1"
+                      (click)="goTo(pagina() - 1)"
+                    >
+                      <pt-icon name="chevronLeft" />
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      class="pt-page"
+                      aria-label="Página siguiente"
+                      [disabled]="pagina() >= lastPage()"
+                      (click)="goTo(pagina() + 1)"
+                    >
+                      <pt-icon name="chevronRight" />
+                    </button>
+                  </li>
+                </ul>
+              </nav>
+            }
+          }
+        </div>
+      }
+    }
 
     <dialog
       #dialog
@@ -350,7 +394,7 @@ const plural = (n: number) => `${fmtInt(n)} ${n === 1 ? 'día' : 'días'}`;
           <p class="pt-dialog-body warn">
             <pt-icon name="warning" />
             <span
-              >Las planillas calculadas o en revisión de esas fechas vuelven a
+              >Las planillas calculadas o en revisión que cambian vuelven a
               borrador para recalcularlas.</span
             >
           </p>
@@ -582,6 +626,27 @@ const plural = (n: number) => `${fmtInt(n)} ${n === 1 ? 'día' : 'días'}`;
       gap: var(--space-4);
       flex-wrap: wrap;
     }
+    .views {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+    }
+    .view {
+      padding: var(--space-2) var(--space-3);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-full);
+      font: var(--text-small);
+      color: var(--ink);
+      text-decoration: none;
+    }
+    .view:hover {
+      background: var(--surface-sunken);
+    }
+    .view[aria-current='page'] {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: var(--surface);
+    }
     .panel {
       display: flex;
       flex-direction: column;
@@ -668,6 +733,15 @@ export class VacacionesPage {
   readonly pagina = input(1, {
     transform: (v: unknown) => Math.max(1, numberAttribute(v, 1)),
   });
+
+  /** `?vista=saldos`. */
+  readonly vista = input<string>();
+  protected readonly views = VIEWS;
+  protected readonly view = computed(
+    () => VIEWS.find((v) => v.id === this.vista())?.id ?? 'solicitudes',
+  );
+  private readonly balances = viewChild(Saldos);
+  private readonly calendar = viewChild(Calendario);
 
   protected readonly tabs = TABS;
   protected readonly statusOf = STATUS;
@@ -768,6 +842,8 @@ export class VacacionesPage {
       return null;
     const days =
       Math.round((Date.parse(v.endDate) - Date.parse(v.startDate)) / 864e5) + 1;
+    if (type.code === VACATION)
+      return `${plural(days)} calendario. ${VACATION_TEXT}`;
     const paid = type.employerDaysByCertificate
       ? Number(v.employerDays)
       : type.employerDays;
@@ -776,16 +852,22 @@ export class VacacionesPage {
     return `${plural(days)} calendario. ${discountText(unpaid)}`;
   });
 
+  private readonly vacation = computed(() => this.target()?.type === VACATION);
   protected readonly title = computed(() => {
     switch (this.mode()) {
       case 'approve':
-        return '¿Aprobar esta ausencia?';
+        return this.vacation()
+          ? '¿Aprobar estas vacaciones?'
+          : '¿Aprobar esta ausencia?';
       case 'end':
         return 'Terminar antes';
       case 'cancel':
-        return '¿Anular esta ausencia?';
+        return this.vacation()
+          ? '¿Anular estas vacaciones?'
+          : '¿Anular esta ausencia?';
       default:
-        return this.target() ? 'Editar ausencia' : 'Registrar ausencia';
+        if (!this.target()) return 'Registrar vacaciones o ausencia';
+        return this.vacation() ? 'Editar vacaciones' : 'Editar ausencia';
     }
   });
   protected readonly action = computed(() => {
@@ -795,7 +877,7 @@ export class VacacionesPage {
       case 'end':
         return 'Guardar fecha';
       case 'cancel':
-        return 'Anular ausencia';
+        return this.vacation() ? 'Anular vacaciones' : 'Anular ausencia';
       default:
         return this.target() ? 'Guardar cambios' : 'Registrar';
     }
@@ -832,11 +914,18 @@ export class VacacionesPage {
   }
 
   protected effect(a: Absence): string {
+    if (a.type === VACATION) {
+      if (a.payment)
+        return `Pagadas en la planilla del ${fmtDate(a.payment.periodStart)} al ${fmtDate(a.payment.periodEnd)}`;
+      return a.status === 'anulada'
+        ? 'Sin efecto'
+        : 'Se pagan en la planilla anterior a su inicio';
+    }
     return a.unpaidDays ? `Descuenta ${plural(a.unpaidDays)}` : 'Sin descuento';
   }
 
   protected approval(a: Absence): string {
-    return discountText(a.unpaidDays);
+    return a.type === VACATION ? VACATION_TEXT : discountText(a.unpaidDays);
   }
 
   protected setTab(tab: Tab) {
@@ -916,7 +1005,9 @@ export class VacacionesPage {
       case 'approve':
         return this.send(
           this.http.post<Envelope<Changed>>(`${url}/${target?.id}/approve`, {}),
-          'Aprobamos la ausencia.',
+          this.vacation()
+            ? 'Aprobamos las vacaciones.'
+            : 'Aprobamos la ausencia.',
         );
       case 'end': {
         const problem = this.dateProblem('endDate', 'Indica el último día.');
@@ -925,7 +1016,7 @@ export class VacacionesPage {
           this.http.post<Envelope<Changed>>(`${url}/${target?.id}/end`, {
             endDate: this.form.controls.endDate.value,
           }),
-          'Cambiamos el último día de la ausencia.',
+          'Cambiamos el último día.',
         );
       }
       case 'cancel': {
@@ -935,7 +1026,9 @@ export class VacacionesPage {
           this.http.post<Envelope<Changed>>(`${url}/${target?.id}/cancel`, {
             reason,
           }),
-          'Anulamos la ausencia.',
+          this.vacation()
+            ? 'Anulamos las vacaciones.'
+            : 'Anulamos la ausencia.',
         );
       }
     }
@@ -955,7 +1048,7 @@ export class VacacionesPage {
     const type = this.selectedType();
     const problems: Partial<Record<Field, string>> = {};
     if (!target && !v.employeeId) problems.employeeId = 'Elige un colaborador.';
-    if (!type) problems.type = 'Elige el tipo de ausencia.';
+    if (!type) problems.type = 'Elige el tipo.';
     const start = this.dateProblem('startDate', 'Indica el primer día.');
     const end = this.dateProblem('endDate', 'Indica el último día.');
     if (start) problems.startDate = start;
@@ -987,8 +1080,10 @@ export class VacacionesPage {
         ? this.http.patch<Envelope<Changed>>(`${this.url()}/${target.id}`, body)
         : this.http.post<Envelope<Changed>>(`${this.url()}`, body),
       target
-        ? 'Guardamos los cambios de la ausencia.'
-        : 'Registramos la ausencia. Apruébala para que llegue a la planilla.',
+        ? 'Guardamos los cambios.'
+        : type.code === VACATION
+          ? 'Registramos las vacaciones. Apruébalas para que lleguen a la planilla.'
+          : 'Registramos la ausencia. Apruébala para que llegue a la planilla.',
     );
   }
 
@@ -1007,6 +1102,8 @@ export class VacacionesPage {
             : `${message} ${reopened} planillas volvieron a borrador para recalcularlas.`,
       );
       this.absences.reload();
+      this.balances()?.reload();
+      this.calendar()?.reload();
     } catch (err) {
       const e = toUserFacing(err);
       const fields = Object.fromEntries(
@@ -1021,6 +1118,9 @@ export class VacacionesPage {
     }
   }
 }
+
+const VACATION_TEXT =
+  'Se pagan completas en la planilla anterior al primer día, y sus días se descuentan del salario.';
 
 function discountText(unpaid: number): string {
   if (unpaid === 0) return 'No descuenta salario.';

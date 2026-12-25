@@ -36,6 +36,8 @@ export interface PayslipDoc {
   };
   lines: PayLine[];
   totals: PayTotals;
+  /** Pending vacation days on a date (FR-VAC-07); payslips before it have none. */
+  vacationBalance?: { days: number; date: string };
 }
 
 const INK = '#11333F';
@@ -178,6 +180,20 @@ function page(pdf: PDFKit.PDFDocument, d: PayslipDoc) {
       align: 'right',
     });
   y += 58;
+
+  if (d.vacationBalance) {
+    pdf
+      .font('Helvetica')
+      .fontSize(9)
+      .fillColor(MUTED)
+      .text(
+        `Vacaciones pendientes al ${shortDate(d.vacationBalance.date)}: ${d.vacationBalance.days.toFixed(1)} días`,
+        PAGE.margin + 8,
+        y - 8,
+        { width: WIDTH - 16 },
+      );
+    y += 14;
+  }
 
   // What the employer pays on top: informative, not deducted.
   if (employer.length) {

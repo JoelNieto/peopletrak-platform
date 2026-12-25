@@ -290,6 +290,7 @@ export class PayrollOutputsService {
         },
         lines: result.lines,
         totals: result.totals,
+        vacationBalance: result.vacationBalance,
       };
     });
   }
