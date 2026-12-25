@@ -203,7 +203,18 @@ export interface Absence {
     payrollRunId: string;
     periodStart: string;
     periodEnd: string;
+    /** Days it paid; more than `days` once they end earlier. */
+    days: number;
   } | null;
+  /** Paid days not taken, by the approved run that took them back (FR-CIC-11). */
+  returns: {
+    payrollRunId: string;
+    periodStart: string;
+    periodEnd: string;
+    days: number;
+  }[];
+  /** Paid days not taken that the next payroll will take back. */
+  daysToReturn: number;
 }
 
 /** Vacation days of an employee today (FR-VAC-02). */
@@ -459,10 +470,45 @@ export interface PayrollRunDetail extends PayrollRunSummary {
     lastName: string;
     position: string;
   }[];
+  /** Approved runs an adjustment recorded here can correct, newest first. */
+  adjustableRuns: AdjustableRun[];
+  /** What later runs corrected of this one (FR-CIC-11). */
+  adjustments: RunAdjustment[];
 }
 
+export interface AdjustableRun {
+  id: string;
+  periodStart: string;
+  periodEnd: string;
+}
+
+/** A correction of an approved run, made by a later one. */
+export interface RunAdjustment {
+  payrollRunId: string;
+  periodStart: string;
+  periodEnd: string;
+  status: PayrollStatus;
+  employeeId: string;
+  firstName: string;
+  lastName: string;
+  kind: AdjustmentKind | 'vacaciones_no_tomadas';
+  /** Always positive; the kind says which way. */
+  amount: string;
+  description: string | null;
+}
+
+/** Corrections of an approved run: of its salary, or of a deduction. */
+export type AdjustmentKind =
+  | 'ajuste_salario_faltante'
+  | 'ajuste_salario_de_mas'
+  | 'ajuste_descuento_de_mas'
+  | 'ajuste_descuento_faltante';
 export type NoveltyKind =
-  'horas_extra' | 'bonificacion' | 'bonificacion_exenta' | 'descuento';
+  | 'horas_extra'
+  | 'bonificacion'
+  | 'bonificacion_exenta'
+  | 'descuento'
+  | AdjustmentKind;
 export type OvertimeKind = 'diurna' | 'nocturna' | 'mixta_nocturna';
 
 export interface PayrollNovelty {
@@ -476,13 +522,15 @@ export interface PayrollNovelty {
   overtimeKind: OvertimeKind | null;
   /** Two decimals, e.g. `8.00`; only for horas_extra. */
   hours: string | null;
-  /** Only for bonuses and descuento. */
+  /** For every kind but horas_extra; always positive. */
   amount: string | null;
   description: string;
   createdBy: string;
   createdAt: string;
   /** Overtime above the legal daily or weekly limit; it is still paid. */
   warning: string | null;
+  /** The approved run an adjustment corrects. */
+  adjusts: AdjustableRun | null;
 }
 
 /** Body of POST/PUT …/novelties. */
@@ -493,6 +541,7 @@ export interface NoveltyInput {
   overtimeKind?: OvertimeKind;
   hours?: string;
   amount?: string;
+  adjustsRunId?: string;
   description: string;
 }
 

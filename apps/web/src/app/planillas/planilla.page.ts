@@ -20,10 +20,12 @@ import { todayInPanama } from '../core/dates';
 import { downloadFile } from '../core/download';
 import { fmtBalboas, fmtDate, fmtInt } from '../core/format';
 import {
+  ADJUSTMENTS,
   PAYROLL_STEPS,
   STATUS_BADGE,
   STATUS_LABEL,
   lineBreakdown,
+  periodName,
   runName,
   periodRange,
 } from '../core/payroll';
@@ -229,6 +231,56 @@ const timeFmt = new Intl.DateTimeFormat('es-PA', {
           [canEdit]="canPrepare()"
           (changed)="noveltyChanged($event)"
         />
+      }
+
+      @if (r.adjustments.length) {
+        <section class="pt-card" aria-labelledby="adj-title">
+          <div class="pt-card-header">
+            <h2 id="adj-title" class="pt-card-title">
+              Ajustes en planillas posteriores
+            </h2>
+          </div>
+          <div class="pt-table-wrap">
+            <table class="pt-table">
+              <caption class="pt-visually-hidden">
+                Correcciones de esta planilla
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Colaborador</th>
+                  <th scope="col">Ajuste</th>
+                  <th scope="col">Planilla que lo lleva</th>
+                  <th scope="col" class="pt-col-num">Monto (B/.)</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (a of r.adjustments; track $index) {
+                  <tr>
+                    <td>{{ a.firstName }} {{ a.lastName }}</td>
+                    <td>
+                      {{ adjustmentOf[a.kind].label }}
+                      @if (a.description) {
+                        <span class="pt-cell-sub">{{ a.description }}</span>
+                      }
+                    </td>
+                    <td>
+                      <a [routerLink]="['/planillas', a.payrollRunId]">{{
+                        carrier(a.periodStart)
+                      }}</a>
+                      <span class="pt-cell-sub">{{
+                        statusLabel[a.status]
+                      }}</span>
+                    </td>
+                    <td class="pt-col-num">
+                      {{ adjustmentOf[a.kind].minus ? '−' : ''
+                      }}{{ money(a.amount) }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
       }
 
       @if (r.lines.length === 0) {
@@ -487,8 +539,7 @@ const timeFmt = new Intl.DateTimeFormat('es-PA', {
                       <span class="how-formula">{{ p.formula }}</span>
                     </dt>
                     <dd class="pt-num">
-                      {{ p.kind === 'deduction' ? '−' : ''
-                      }}{{ money(p.amount) }}
+                      {{ signed(p.kind, p.amount) }}
                     </dd>
                   </div>
                 }
@@ -1171,6 +1222,15 @@ export class PlanillaPage {
 
   protected money(amount: string | number): string {
     return fmtMoney(Number(amount));
+  }
+  protected readonly adjustmentOf = ADJUSTMENTS;
+  protected carrier(periodStart: string): string {
+    return periodName(this.run()?.frequency ?? 'quincenal', periodStart);
+  }
+  /** What the line does to the net pay: «−87.75», or «25.00» for a deduction given back. */
+  protected signed(kind: string, amount: string): string {
+    const n = Number(amount) * (kind === 'deduction' ? -1 : 1);
+    return `${n < 0 || (kind === 'deduction' && n === 0) ? '−' : ''}${fmtMoney(Math.abs(n))}`;
   }
   protected paid(l: PayrollRunLine) {
     return l.result.lines.filter((p) => p.kind !== 'employer');

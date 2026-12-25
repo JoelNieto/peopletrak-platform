@@ -6,6 +6,7 @@ import {
   payrollRuns,
   type Tx,
   vacationPayments,
+  vacationReturns,
 } from '@peopletrak/db';
 import type {
   LegalTables,
@@ -17,6 +18,7 @@ import { and, asc, eq, inArray, lte, ne } from 'drizzle-orm';
 import { absencesInRun, unpaidDays } from '../absences/absence-days';
 import { findAbsenceType, VACATION } from '../absences/absence-types';
 import { daysBetween } from './periods';
+import { vacationDaysOwed } from './vacations';
 
 type RunRef = {
   id: string;
@@ -136,8 +138,8 @@ export async function unpaidAbsencesFor(
 }
 
 /**
- * On approval, records the days each payslip discounted and the vacations it
- * paid, so no other run takes them again. Runs inside the approval transaction, with the run
+ * On approval, records the days each payslip discounted, the vacations it
+ * paid and the paid days it took back, so no other run takes them again. Runs inside the approval transaction, with the run
  * locked. If an absence was annulled or shortened, or another run took one of
  * the days first, the payslips are stale and the approval is refused.
  */
@@ -149,8 +151,9 @@ export async function settleAbsences(tx: Tx, run: RunRef): Promise<void> {
   const payLines = lines.flatMap((l) => (l.result as PayslipResult).lines);
   const taken = payLines.flatMap((x) => x.absences ?? []);
   const paid = payLines.flatMap((x) => x.vacation ?? []);
-  if (taken.length === 0 && paid.length === 0) return;
-  const ids = [...new Set([...taken, ...paid].map((t) => t.id))];
+  const returned = payLines.flatMap((x) => x.vacationReturn ?? []);
+  const ids = [...new Set([...taken, ...paid, ...returned].map((t) => t.id))];
+  if (ids.length === 0) return;
   const current = await tx
     .select()
     .from(absences)
@@ -174,7 +177,12 @@ export async function settleAbsences(tx: Tx, run: RunRef): Promise<void> {
         .where(inArray(vacationPayments.absenceId, ids))
     ).map((p) => p.id),
   );
+  const owed = await vacationDaysOwed(
+    tx,
+    returned.map((r) => r.id),
+  );
   const stale =
+    returned.some((r) => r.days > (owed.get(r.id) ?? 0)) ||
     taken.some((t) => {
       const a = byId.get(t.id);
       return (
@@ -214,6 +222,15 @@ export async function settleAbsences(tx: Tx, run: RunRef): Promise<void> {
         absenceId: p.id,
         payrollRunId: run.id,
         days: p.days,
+      })),
+    );
+  if (returned.length)
+    await tx.insert(vacationReturns).values(
+      returned.map((r) => ({
+        organizationId: run.organizationId,
+        absenceId: r.id,
+        payrollRunId: run.id,
+        days: r.days,
       })),
     );
 }

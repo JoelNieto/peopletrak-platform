@@ -140,6 +140,8 @@ function run(
     people: { u1: 'Ana Rodríguez', u2: 'Joel Nieto' },
     novelties: [],
     noveltyWindow: { from: '2026-12-01', to: '2026-12-15' },
+    adjustableRuns: [],
+    adjustments: [],
     staff: [
       {
         id: 'e1',
@@ -491,6 +493,68 @@ describe('PlanillaPage', () => {
       'Agregamos la novedad. La planilla volvió a borrador: calcúlala otra vez.',
     );
     expect(text(query(el, '.pt-badge'))).toContain('Borrador');
+  });
+
+  it('lists what later payrolls corrected, and signs a deduction given back (FR-CIC-11)', async () => {
+    const at = {
+      payrollRunId: 'r9',
+      periodStart: '2027-01-01',
+      periodEnd: '2027-01-15',
+      status: 'calculada' as const,
+      employeeId: 'e1',
+      firstName: 'María',
+      lastName: 'González',
+    };
+    const refund = {
+      code: 'AJUSTE_DESCUENTO',
+      label: 'Devolución de descuento: Uniforme',
+      kind: 'deduction' as const,
+      amount: '-25.00',
+      formula: 'Corrige una planilla',
+    };
+    const { el, settle } = await open(
+      run('aprobada', {
+        adjustments: [
+          {
+            ...at,
+            kind: 'ajuste_salario_faltante',
+            amount: '60.00',
+            description: 'Aumento',
+          },
+          {
+            ...at,
+            kind: 'vacaciones_no_tomadas',
+            amount: '150.00',
+            description: null,
+          },
+        ],
+        lines: [
+          {
+            ...MARIA,
+            result: {
+              ...MARIA.result,
+              lines: [...MARIA.result.lines, refund],
+            },
+          },
+        ],
+      }),
+    );
+    const card = query(el, '[aria-labelledby="adj-title"]');
+    const rows = [...card.querySelectorAll('tbody tr')].map((r) =>
+      r.textContent?.replace(/\s+/g, ' ').trim(),
+    );
+    expect(rows[0]).toContain('Salario que faltó pagar Aumento');
+    expect(rows[0]).toMatch(/1ª quincena.*Calculada 60\.00$/);
+    expect(rows[1]).toMatch(/Vacaciones no tomadas.*−150\.00$/);
+    expect(query(card, 'a').getAttribute('href')).toBe('/planillas/r9');
+
+    query<HTMLButtonElement>(el, '.row-btn').click();
+    await settle();
+    const values = [...el.querySelectorAll('.how-lines dd')].map((d) =>
+      d.textContent?.trim(),
+    );
+    expect(values).toContain('25.00');
+    expect(values.some((v) => v?.startsWith('−'))).toBe(true);
   });
 
   it('says so when the run does not exist', async () => {

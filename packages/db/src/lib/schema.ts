@@ -72,6 +72,12 @@ export const noveltyKind = pgEnum('novelty_kind', [
   'descuento',
   /** Not salary for the CSS: no CSS or Seguro Educativo, still ISR (#25). */
   'bonificacion_exenta',
+  /** Adjustments of an approved run (FR-CIC-11): salary paid short or in excess… */
+  'ajuste_salario_faltante',
+  'ajuste_salario_de_mas',
+  /** …and deductions taken in excess or missed: they only change the net pay. */
+  'ajuste_descuento_de_mas',
+  'ajuste_descuento_faltante',
 ]);
 export const recurringDeductionKind = pgEnum('recurring_deduction_kind', [
   'prestamo',
@@ -408,8 +414,10 @@ export const payrollNovelties = pgTable(
     /** Only for horas_extra. */
     overtimeKind: overtimeKind('overtime_kind'),
     hours: numeric('hours', { precision: 6, scale: 2 }),
-    /** Only for bonuses and descuento. */
+    /** For every kind but horas_extra; always positive, the kind says which way. */
     amount: money('amount'),
+    /** Only for adjustments: the approved run they correct (FR-CIC-11). */
+    adjustsRunId: uuid('adjusts_run_id').references(() => payrollRuns.id),
     description: text('description').notNull(),
     createdBy: text('created_by').notNull(),
     createdAt: createdAt(),
@@ -417,6 +425,12 @@ export const payrollNovelties = pgTable(
   },
   (t) => [
     index('payroll_novelties_run_idx').on(t.payrollRunId, t.employeeId),
+    index('payroll_novelties_adjusts_idx').on(t.adjustsRunId),
+    // As text: a value added to the enum can't be used in the same migration.
+    check(
+      'payroll_novelties_adjusts',
+      sql`(kind::text LIKE 'ajuste%') = (adjusts_run_id IS NOT NULL)`,
+    ),
     check(
       'payroll_novelties_shape',
       sql`(kind = 'horas_extra' AND work_date IS NOT NULL AND overtime_kind IS NOT NULL AND hours > 0 AND amount IS NULL)
@@ -612,6 +626,34 @@ export const vacationPayments = pgTable(
   ],
 );
 
+/**
+ * Days of paid vacations that were not taken and a later run took back
+ * (FR-CIC-11). Insert-only; together, never more than the days paid.
+ */
+export const vacationReturns = pgTable(
+  'vacation_returns',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    absenceId: uuid('absence_id')
+      .notNull()
+      .references(() => absences.id),
+    payrollRunId: uuid('payroll_run_id')
+      .notNull()
+      .references(() => payrollRuns.id),
+    days: smallint('days').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('vacation_returns_absence_run_uq').on(
+      t.absenceId,
+      t.payrollRunId,
+    ),
+    index('vacation_returns_run_idx').on(t.payrollRunId),
+    check('vacation_returns_days', sql`days > 0`),
+  ],
+);
+
 // ── Audit ──────────────────────────────────────────────────────────────────
 /** Append-only: UPDATE and DELETE are rejected by trigger. */
 export const auditLog = pgTable(
@@ -651,4 +693,5 @@ export const TENANT_TABLES = [
   'absences',
   'absence_discounts',
   'vacation_payments',
+  'vacation_returns',
 ] as const;
