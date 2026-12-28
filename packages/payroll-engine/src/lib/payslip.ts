@@ -15,7 +15,12 @@ import {
   type TableVersion,
 } from './legal-tables';
 import type { PayAlert, PayLine, PayslipResult } from './result';
-import { type VacationPayment, vacationPay } from './vacations';
+import {
+  type VacationPayment,
+  vacationPay,
+  type VacationReturn,
+  vacationReturnPay,
+} from './vacations';
 
 export type PayFrequency = 'quincenal' | 'mensual';
 
@@ -39,6 +44,19 @@ export interface OtherDeduction {
   amount: Amount;
   /** Shown on the payslip, e.g. "Saldo pendiente B/. 325.00". */
   detail?: string;
+  /** The approved run it corrects; then the amount can be negative: money given back. */
+  adjusts?: { runId: string };
+}
+
+/**
+ * Salary of an approved run paid short (positive) or in excess (negative),
+ * settled in this payslip (FR-CIC-11). It is taxed as the salary it corrects.
+ */
+export interface SalaryAdjustment {
+  label: string;
+  amount: Amount;
+  formula: string;
+  adjusts: { runId: string };
 }
 
 /**
@@ -119,6 +137,10 @@ export interface RegularPayslipInput {
   absences?: UnpaidAbsences;
   /** Vacations paid on this payslip, each in full (FR-VAC-04). */
   vacations?: VacationPayment[];
+  /** Paid vacation days not taken, taken back here as far as the pay allows (FR-CIC-11). */
+  vacationReturns?: VacationReturn[];
+  /** Corrections of the salary of approved runs (FR-CIC-11). */
+  salaryAdjustments?: SalaryAdjustment[];
   extraEarnings?: ExtraEarning[];
   otherDeductions?: OtherDeduction[];
   /**
@@ -265,6 +287,7 @@ export function calculateRegularPayslip(
   const absenceVersion = lastVersion(false);
   const vacationVersion =
     input.vacations?.[input.vacations.length - 1]?.tableVersion ??
+    input.vacationReturns?.[input.vacationReturns.length - 1]?.tableVersion ??
     lastVersion(true);
   const salaryVersion = absenceVersion ?? lastVersion(true);
   const salary = absent.salary.round2();
@@ -311,7 +334,44 @@ export function calculateRegularPayslip(
     });
     vacationTotal = vacationTotal.add(amount);
   }
-  const ordinary = salary.add(vacationTotal);
+  const alerts: PayAlert[] = [];
+  // Adjustments are taxed as the salary they correct, in this payslip.
+  let adjustments = Dec.ZERO;
+  for (const a of input.salaryAdjustments ?? []) {
+    const amount = Dec.of(a.amount).round2();
+    lines.push({
+      code: 'AJUSTE_SALARIO',
+      label: a.label,
+      kind: 'earning',
+      amount: amount.toFixed2(),
+      formula: a.formula,
+      adjusts: a.adjusts,
+    });
+    adjustments = adjustments.add(amount);
+  }
+  let ordinary = salary.add(vacationTotal).add(adjustments);
+  for (const r of input.vacationReturns ?? []) {
+    const back = vacationReturnPay(r, ordinary);
+    if (back.pending > 0) {
+      const one = back.pending === 1;
+      alerts.push({
+        code: 'VACATION_RETURN_CARRIED_OVER',
+        message: `${one ? 'Queda 1 día' : `Quedan ${back.pending} días`} de vacaciones pagadas y no tomadas sin descontar porque el pago de este período no alcanza. ${one ? 'Se descuenta' : 'Se descuentan'} en la planilla siguiente.`,
+      });
+    }
+    if (back.days === 0) continue;
+    lines.push({
+      code: 'VACACIONES_NO_TOMADAS',
+      label: 'Vacaciones no tomadas',
+      kind: 'earning',
+      amount: Dec.ZERO.sub(back.amount).toFixed2(),
+      base: r.base,
+      formula: back.formula,
+      tableVersion: r.tableVersion,
+      vacationReturn: { id: r.absenceId, days: back.days },
+    });
+    ordinary = ordinary.sub(back.amount);
+  }
 
   let cssBase = ordinary;
   let seBase = ordinary;
@@ -332,6 +392,9 @@ export function calculateRegularPayslip(
     if (e.subjectToSe ?? true) seBase = seBase.add(amount);
     if (e.subjectToIsr ?? true) isrExtra = isrExtra.add(amount);
   }
+  // An excess larger than the pay leaves nothing to tax, not a negative tax.
+  cssBase = Dec.max(cssBase, 0);
+  seBase = Dec.max(seBase, 0);
   const gross = Dec.sum(
     lines.filter((l) => l.kind === 'earning').map((l) => l.amount),
   );
@@ -364,7 +427,7 @@ export function calculateRegularPayslip(
   const projection = projectAnnualIncome(monthly, isr.data);
   const isrOnSalary = proportionalWithholding(ordinary, projection, isr.data);
   const isrOnExtras = marginalWithholding(isrExtra, projection, isr.data);
-  const isrAmount = isrOnSalary.add(isrOnExtras).round2();
+  const isrAmount = Dec.max(isrOnSalary.add(isrOnExtras), 0).round2();
   lines.push({
     code: 'ISR',
     label: 'Impuesto sobre la renta',
@@ -388,11 +451,11 @@ export function calculateRegularPayslip(
       kind: 'deduction',
       amount: Dec.of(d.amount).round2().toFixed2(),
       formula: d.detail ?? d.label,
+      ...(d.adjusts && { adjusts: d.adjusts }),
     });
   }
 
   // ── Loans and recurring deductions (FR-NOV-02) ──────────────────────────
-  const alerts: PayAlert[] = [];
   if (absent.pending > 0) {
     const one = absent.pending === 1;
     alerts.push({

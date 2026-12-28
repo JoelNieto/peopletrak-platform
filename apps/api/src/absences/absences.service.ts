@@ -14,6 +14,7 @@ import {
   payrollRuns,
   type Tx,
   vacationPayments,
+  vacationReturns,
   withTenant,
 } from '@peopletrak/db';
 import {
@@ -30,6 +31,7 @@ import { assertCompanyAccess } from '../companies/companies.service';
 import { DB } from '../db/db.module';
 import { reopenRunsEndingFrom } from '../employees/salary.service';
 import { fieldError } from '../payroll/payroll-runs.service';
+import { vacationDaysOwed } from '../payroll/vacations';
 import { eachDay, unpaidDays } from './absence-days';
 import { findAbsenceType, VACATION, VACATION_TYPE } from './absence-types';
 import type {
@@ -83,7 +85,18 @@ export interface AbsenceView {
     payrollRunId: string;
     periodStart: string;
     periodEnd: string;
+    /** Days it paid; more than `days` once they end earlier. */
+    days: number;
   } | null;
+  /** Paid days not taken, by the approved run that took them back (FR-CIC-11). */
+  returns: {
+    payrollRunId: string;
+    periodStart: string;
+    periodEnd: string;
+    days: number;
+  }[];
+  /** Paid days not taken that the next payroll will take back. */
+  daysToReturn: number;
 }
 
 export interface AbsenceChange {
@@ -260,13 +273,14 @@ export class AbsencesService {
   ): Promise<AbsenceChange> {
     return this.change(m, companyId, absenceId, async (tx, before) => {
       this.assertStatus(before, ['aprobada'], 'terminar antes');
-      await this.assertUnpaid(tx, absenceId);
       if (input.endDate < before.startDate || input.endDate >= before.endDate)
         throw fieldError(
           'endDate',
           `Elige un día desde el ${shortDate(before.startDate)} y antes del ${shortDate(before.endDate)}.`,
         );
-      const last = await this.lastDiscounted(tx, absenceId);
+      const last = (await this.isPaid(tx, absenceId))
+        ? null
+        : await this.lastDiscounted(tx, absenceId);
       if (last && input.endDate < last)
         throw fieldError(
           'endDate',
@@ -285,8 +299,10 @@ export class AbsencesService {
   ): Promise<AbsenceChange> {
     return this.change(m, companyId, absenceId, async (tx, before) => {
       this.assertStatus(before, ['registrada', 'aprobada'], 'anular');
-      await this.assertUnpaid(tx, absenceId);
-      if (await this.lastDiscounted(tx, absenceId))
+      if (
+        !(await this.isPaid(tx, absenceId)) &&
+        (await this.lastDiscounted(tx, absenceId))
+      )
         throw new ConflictException({
           code: 'ABSENCE_DISCOUNTED',
           message:
@@ -448,18 +464,17 @@ export class AbsencesService {
       });
   }
 
-  /** Paid vacations stay as they are: undoing them takes an adjustment (FR-CIC-11). */
-  private async assertUnpaid(tx: Tx, absenceId: string) {
+  /**
+   * Vacations an approved run paid can still end earlier or be annulled, even
+   * over days already discounted: a later run takes back the days not taken,
+   * and the pay stands as the salary of the discounted ones (FR-CIC-11).
+   */
+  private async isPaid(tx: Tx, absenceId: string) {
     const [payment] = await tx
       .select({ id: vacationPayments.id })
       .from(vacationPayments)
       .where(eq(vacationPayments.absenceId, absenceId));
-    if (payment)
-      throw new ConflictException({
-        code: 'VACATION_PAID',
-        message:
-          'Una planilla aprobada ya pagó estas vacaciones: no se pueden cambiar ni anular.',
-      });
+    return Boolean(payment);
   }
 
   /** The earliest period end of the runs an approved absence can change. */
@@ -530,6 +545,7 @@ export class AbsencesService {
     const payments = await tx
       .select({
         absenceId: vacationPayments.absenceId,
+        days: vacationPayments.days,
         payrollRunId: payrollRuns.id,
         periodStart: payrollRuns.periodStart,
         periodEnd: payrollRuns.periodEnd,
@@ -545,6 +561,25 @@ export class AbsencesService {
     const paymentOf = new Map(
       payments.map(({ absenceId, ...run }) => [absenceId, run]),
     );
+    const paidIds = [...paymentOf.keys()];
+    const returned = paidIds.length
+      ? await tx
+          .select({
+            absenceId: vacationReturns.absenceId,
+            payrollRunId: payrollRuns.id,
+            periodStart: payrollRuns.periodStart,
+            periodEnd: payrollRuns.periodEnd,
+            days: vacationReturns.days,
+          })
+          .from(vacationReturns)
+          .innerJoin(
+            payrollRuns,
+            eq(payrollRuns.id, vacationReturns.payrollRunId),
+          )
+          .where(inArray(vacationReturns.absenceId, paidIds))
+          .orderBy(asc(payrollRuns.periodStart))
+      : [];
+    const owed = await vacationDaysOwed(tx, paidIds);
     const vacations = await approvedVacations(
       tx,
       rows.filter((r) => r.type === VACATION).map((r) => r.employeeId),
@@ -602,6 +637,15 @@ export class AbsencesService {
               : null,
         discounts: [...discounts.values()],
         payment: paymentOf.get(r.id) ?? null,
+        returns: returned
+          .filter((x) => x.absenceId === r.id)
+          .map((x) => ({
+            payrollRunId: x.payrollRunId,
+            periodStart: x.periodStart,
+            periodEnd: x.periodEnd,
+            days: x.days,
+          })),
+        daysToReturn: owed.get(r.id) ?? 0,
       };
     });
   }

@@ -45,17 +45,26 @@ describe('schema', () => {
       organization_id: 'organizations',
       payroll_run_id: 'payroll_runs',
       employee_id: 'employees',
+      adjusts_run_id: 'payroll_runs',
     });
     expect(config.checks.map((c) => c.name)).toEqual([
+      'payroll_novelties_adjusts',
       'payroll_novelties_shape',
     ]);
     expect(config.indexes.map((i) => i.config.name)).toEqual([
       'payroll_novelties_run_idx',
+      'payroll_novelties_adjusts_idx',
     ]);
     const nullable = config.columns
       .filter((c) => !c.notNull)
       .map((c) => c.name)
       .sort();
-    expect(nullable).toEqual(['amount', 'hours', 'overtime_kind', 'work_date']);
+    expect(nullable).toEqual([
+      'adjusts_run_id',
+      'amount',
+      'hours',
+      'overtime_kind',
+      'work_date',
+    ]);
   });
 });

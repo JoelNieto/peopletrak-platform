@@ -12,6 +12,7 @@ import {
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { firstValueFrom, type Observable } from 'rxjs';
 import type {
+  AdjustmentKind,
   Envelope,
   NoveltyChangeResult,
   NoveltyInput,
@@ -22,16 +23,26 @@ import type {
 } from '../core/api.types';
 import { toUserFacing } from '../core/session.store';
 import { shortDate } from '../core/dates';
+import { ADJUSTMENTS, isAdjustment, periodName } from '../core/payroll';
 import { DateField } from '../ui/date-field';
 import { FieldError } from '../ui/field-error';
 import { Icon } from '../ui/icon';
 
-const KIND_LABEL: Record<NoveltyKind, string> = {
+/** The form asks first for «Ajuste», then for what it corrects. */
+type FormKind = Exclude<NoveltyKind, AdjustmentKind> | 'ajuste';
+const KIND_LABEL: Record<FormKind, string> = {
   horas_extra: 'Horas extra',
   bonificacion: 'Bonificación',
   bonificacion_exenta: 'Bonificación exenta',
   descuento: 'Descuento',
+  ajuste: 'Ajuste de otra planilla',
 };
+const ADJUSTMENT_KINDS: AdjustmentKind[] = [
+  'ajuste_salario_faltante',
+  'ajuste_salario_de_mas',
+  'ajuste_descuento_de_mas',
+  'ajuste_descuento_faltante',
+];
 const OVERTIME_LABEL: Record<OvertimeKind, string> = {
   diurna: 'diurnas',
   nocturna: 'nocturnas',
@@ -44,6 +55,7 @@ const FIELDS = [
   'workDate',
   'overtimeKind',
   'hours',
+  'adjustsRunId',
   'amount',
   'description',
 ] as const;
@@ -72,8 +84,9 @@ const hoursFmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
           <h2 id="nov-title" class="pt-card-title">Novedades</h2>
           <p class="nov-sub">
             @if (editable()) {
-              Horas extra, bonificaciones y descuentos del período. Entran en la
-              planilla al calcularla. Lleva las horas extra del
+              Horas extra, bonificaciones y descuentos del período, y ajustes de
+              planillas ya aprobadas. Entran en la planilla al calcularla. Lleva
+              las horas extra del
               {{ shortDate(r.noveltyWindow.from) }} al
               {{ shortDate(r.noveltyWindow.to) }} (corte).
             } @else if (r.status === 'en_revision') {
@@ -82,7 +95,8 @@ const hoursFmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
             } @else {
               La planilla está
               {{ r.status === 'pagada' ? 'pagada' : 'aprobada' }}: sus novedades
-              ya no cambian. Las nuevas van en el período siguiente.
+              ya no cambian. Las nuevas van en el período siguiente; una
+              corrección, como «Ajuste de otra planilla».
             }
           </p>
         </div>
@@ -127,13 +141,18 @@ const hoursFmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
                         ? shortDate(n.workDate) + ' · ' + n.description
                         : n.description
                     }}</span>
+                    @if (n.adjusts; as a) {
+                      <span class="pt-cell-sub">
+                        Corrige la {{ runLabel(a) }}
+                      </span>
+                    }
                     @if (n.warning; as w) {
                       <span class="pt-cell-sub limit"
                         ><pt-icon name="warning" />{{ w }}</span
                       >
                     }
                   </td>
-                  <td class="pt-col-num" [class.minus]="n.kind === 'descuento'">
+                  <td class="pt-col-num" [class.minus]="minus(n)">
                     {{ quantity(n) }}
                   </td>
                   @if (editable()) {
@@ -252,7 +271,7 @@ const hoursFmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
           <fieldset class="pt-fieldset">
             <legend class="pt-required">Tipo</legend>
             <div class="kinds">
-              @for (k of kinds; track k) {
+              @for (k of kinds(); track k) {
                 <label class="pt-choice"
                   ><input type="radio" [value]="k" formControlName="kind" />
                   {{ kindNames[k] }}</label
@@ -330,6 +349,54 @@ const hoursFmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
               </div>
             </div>
           } @else {
+            @if (form.controls.kind.value === 'ajuste') {
+              <div class="pt-field">
+                <label class="pt-label pt-required" for="nov-run"
+                  >Planilla que corriges</label
+                >
+                <span class="pt-select-wrap">
+                  <select
+                    id="nov-run"
+                    class="pt-select"
+                    formControlName="adjustsRunId"
+                    [attr.aria-invalid]="!!err('adjustsRunId')"
+                    [attr.aria-describedby]="
+                      err('adjustsRunId') ? 'nov-run-error' : null
+                    "
+                  >
+                    <option value="" disabled>Elige una planilla</option>
+                    @for (a of r.adjustableRuns; track a.id) {
+                      <option [value]="a.id">{{ runLabel(a) }}</option>
+                    }
+                  </select>
+                  <pt-icon name="chevronDown" />
+                </span>
+                @if (err('adjustsRunId'); as m) {
+                  <pt-field-error id="nov-run-error" [message]="m" />
+                }
+              </div>
+              <div class="pt-field">
+                <label class="pt-label pt-required" for="nov-adjust"
+                  >Qué corriges</label
+                >
+                <span class="pt-select-wrap">
+                  <select
+                    id="nov-adjust"
+                    class="pt-select"
+                    formControlName="adjustKind"
+                    aria-describedby="nov-adjust-hint"
+                  >
+                    @for (k of adjustmentKinds; track k) {
+                      <option [value]="k">{{ adjustments[k].label }}</option>
+                    }
+                  </select>
+                  <pt-icon name="chevronDown" />
+                </span>
+                <span class="pt-hint" id="nov-adjust-hint">{{
+                  adjustHint()
+                }}</span>
+              </div>
+            }
             <div class="pt-field">
               <label class="pt-label pt-required" for="nov-amount">Monto</label>
               <span class="pt-input-affix">
@@ -519,12 +586,16 @@ export class Novedades {
   /** The message to show after a change; the page reloads the run. */
   readonly changed = output<string>();
 
-  protected readonly kinds: NoveltyKind[] = [
+  /** There is something to correct only once a payroll is approved. */
+  protected readonly kinds = computed<FormKind[]>(() => [
     'horas_extra',
     'bonificacion',
     'bonificacion_exenta',
     'descuento',
-  ];
+    ...(this.run().adjustableRuns.length ? (['ajuste'] as const) : []),
+  ]);
+  protected readonly adjustmentKinds = ADJUSTMENT_KINDS;
+  protected readonly adjustments = ADJUSTMENTS;
   protected readonly kindNames = KIND_LABEL;
 
   protected readonly shortDate = shortDate;
@@ -536,7 +607,11 @@ export class Novedades {
 
   protected readonly form = new FormGroup({
     employeeId: new FormControl('', { nonNullable: true }),
-    kind: new FormControl<NoveltyKind>('horas_extra', { nonNullable: true }),
+    kind: new FormControl<FormKind>('horas_extra', { nonNullable: true }),
+    adjustsRunId: new FormControl('', { nonNullable: true }),
+    adjustKind: new FormControl<AdjustmentKind>('ajuste_salario_faltante', {
+      nonNullable: true,
+    }),
     workDate: new FormControl('', { nonNullable: true }),
     overtimeKind: new FormControl<OvertimeKind>('diurna', {
       nonNullable: true,
@@ -558,7 +633,27 @@ export class Novedades {
     return this.errors()[field] ?? null;
   }
 
+  protected runLabel(r: { periodStart: string }): string {
+    return periodName(this.run().frequency, r.periodStart);
+  }
+
+  protected adjustHint(): string {
+    const kind = this.form.controls.adjustKind.value;
+    const minus = ADJUSTMENTS[kind].minus;
+    return kind.startsWith('ajuste_salario')
+      ? `Escribe el monto bruto. ${minus ? 'Baja' : 'Suma a'} los ingresos de esta planilla, con su CSS, Seguro Educativo e ISR.`
+      : `${minus ? 'Se descuenta del' : 'Se devuelve en el'} neto, sin cambiar la CSS, el Seguro Educativo ni el ISR.`;
+  }
+
+  /** It lowers what the employee is paid. */
+  protected minus(n: PayrollNovelty): boolean {
+    return isAdjustment(n.kind)
+      ? ADJUSTMENTS[n.kind].minus
+      : n.kind === 'descuento';
+  }
+
   protected kindLabel(n: PayrollNovelty): string {
+    if (isAdjustment(n.kind)) return `Ajuste: ${ADJUSTMENTS[n.kind].label}`;
     return n.kind === 'horas_extra' && n.overtimeKind
       ? `Horas extra ${OVERTIME_LABEL[n.overtimeKind]}`
       : KIND_LABEL[n.kind];
@@ -571,9 +666,11 @@ export class Novedades {
         ? 'las horas extra'
         : n.kind === 'descuento'
           ? 'el descuento'
-          : n.kind === 'bonificacion_exenta'
-            ? 'la bonificación exenta'
-            : 'la bonificación';
+          : isAdjustment(n.kind)
+            ? 'el ajuste'
+            : n.kind === 'bonificacion_exenta'
+              ? 'la bonificación exenta'
+              : 'la bonificación';
     return `${what} de ${n.firstName} ${n.lastName}`;
   }
 
@@ -581,7 +678,7 @@ export class Novedades {
     if (n.kind === 'horas_extra')
       return `${hoursFmt.format(Number(n.hours))} h`;
     const amount = `B/. ${moneyFmt.format(Number(n.amount))}`;
-    return n.kind === 'descuento' ? `−${amount}` : amount;
+    return this.minus(n) ? `−${amount}` : amount;
   }
 
   protected openForm(n: PayrollNovelty | null) {
@@ -592,7 +689,14 @@ export class Novedades {
       employeeId:
         n?.employeeId ??
         (this.run().staff.length === 1 ? this.run().staff[0].id : ''),
-      kind: n?.kind ?? 'horas_extra',
+      kind: n ? (isAdjustment(n.kind) ? 'ajuste' : n.kind) : 'horas_extra',
+      adjustsRunId:
+        n?.adjusts?.id ??
+        (this.run().adjustableRuns.length === 1
+          ? this.run().adjustableRuns[0].id
+          : ''),
+      adjustKind:
+        n && isAdjustment(n.kind) ? n.kind : 'ajuste_salario_faltante',
       workDate: n?.workDate ?? '',
       overtimeKind: n?.overtimeKind ?? 'diurna',
       hours: n?.hours ? String(Number(n.hours)) : '',
@@ -620,7 +724,7 @@ export class Novedades {
     const v = this.form.getRawValue();
     const body: NoveltyInput = {
       employeeId: v.employeeId,
-      kind: v.kind,
+      kind: v.kind === 'ajuste' ? v.adjustKind : v.kind,
       description: v.description.trim(),
       ...(v.kind === 'horas_extra'
         ? {
@@ -628,7 +732,10 @@ export class Novedades {
             overtimeKind: v.overtimeKind,
             hours: v.hours.trim(),
           }
-        : { amount: v.amount.trim().replace(/,/g, '') }),
+        : {
+            amount: v.amount.trim().replace(/,/g, ''),
+            ...(v.kind === 'ajuste' && { adjustsRunId: v.adjustsRunId }),
+          }),
     };
     const problems = validate(body);
     const dateProblem = this.form.controls.workDate.errors?.['date'];
@@ -705,6 +812,7 @@ export class Novedades {
       workDate: 'nov-workDate',
       overtimeKind: 'nov-overtime',
       hours: 'nov-hours',
+      adjustsRunId: 'nov-run',
       amount: 'nov-amount',
       description: 'nov-description',
     };
@@ -724,6 +832,8 @@ function validate(b: NoveltyInput): Partial<Record<Field, string>> {
   } else if (!b.amount || !DECIMAL.test(b.amount) || Number(b.amount) <= 0) {
     out.amount = 'Escribe el monto, por ejemplo 125.00.';
   }
+  if (isAdjustment(b.kind) && !b.adjustsRunId)
+    out.adjustsRunId = 'Elige la planilla que corriges.';
   if (!b.description) out.description = 'Describe la novedad.';
   return out;
 }

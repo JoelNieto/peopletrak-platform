@@ -5,14 +5,35 @@ import { isRealIsoDate } from '../employees/employees.schemas';
 const decimal = /^\d{1,9}(\.\d{1,2})?$/;
 
 /**
+ * Corrections of an approved run (FR-CIC-11): its salary, taxed as such, or
+ * a deduction, which only changes the net pay.
+ */
+export const ADJUSTMENT_KINDS = [
+  'ajuste_salario_faltante',
+  'ajuste_salario_de_mas',
+  'ajuste_descuento_de_mas',
+  'ajuste_descuento_faltante',
+] as const;
+export type AdjustmentKind = (typeof ADJUSTMENT_KINDS)[number];
+export const isAdjustment = (kind: string): kind is AdjustmentKind =>
+  (ADJUSTMENT_KINDS as readonly string[]).includes(kind);
+
+/**
  * A novedad of one run (FR-NOV-01). Overtime takes a kind and hours; a bonus
- * or a manual deduction takes an amount. Every novedad has a description.
+ * or a manual deduction takes an amount, and an adjustment also the run it
+ * corrects. Every novedad has a description.
  */
 export const noveltySchema = z
   .object({
     employeeId: z.uuid('Elige el colaborador.'),
     kind: z.enum(
-      ['horas_extra', 'bonificacion', 'bonificacion_exenta', 'descuento'],
+      [
+        'horas_extra',
+        'bonificacion',
+        'bonificacion_exenta',
+        'descuento',
+        ...ADJUSTMENT_KINDS,
+      ],
       { error: 'Elige el tipo de novedad.' },
     ),
     /** Day the overtime was worked (#26). */
@@ -24,6 +45,8 @@ export const noveltySchema = z
       .optional(),
     hours: z.string().trim().optional(),
     amount: z.string().trim().optional(),
+    /** The approved run an adjustment corrects. */
+    adjustsRunId: z.uuid('Elige la planilla que corriges.').optional(),
     description: z
       .string('Describe la novedad.')
       .trim()
@@ -31,6 +54,12 @@ export const noveltySchema = z
       .max(200, 'Usa 200 caracteres o menos.'),
   })
   .superRefine((v, ctx) => {
+    if (isAdjustment(v.kind) && !v.adjustsRunId)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['adjustsRunId'],
+        message: 'Elige la planilla que corriges.',
+      });
     if (v.kind === 'horas_extra') {
       if (!v.workDate || !isRealIsoDate(v.workDate))
         ctx.addIssue({
@@ -80,6 +109,7 @@ export const noveltySchema = z
           overtimeKind: v.overtimeKind ?? null,
           hours: v.hours ?? null,
           amount: null,
+          adjustsRunId: null,
           description: v.description,
         }
       : {
@@ -89,6 +119,7 @@ export const noveltySchema = z
           overtimeKind: null,
           hours: null,
           amount: v.amount ?? null,
+          adjustsRunId: isAdjustment(v.kind) ? (v.adjustsRunId ?? null) : null,
           description: v.description,
         },
   );

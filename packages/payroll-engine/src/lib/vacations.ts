@@ -75,6 +75,35 @@ export interface VacationPayment {
   tableVersion: string;
 }
 
+/** Paid vacation days the employee did not take, to take back (FR-CIC-11). */
+export interface VacationReturn {
+  absenceId: string;
+  /** Days still owed back. */
+  days: number;
+  /** What the vacations were paid on: average or salary, a month. */
+  base: Amount;
+  /** Period of the run that paid them. */
+  paidIn: { start: IsoDate; end: IsoDate };
+  tableVersion: string;
+}
+
+/**
+ * Takes back the whole days that fit in `available`, at the price they were
+ * paid; the rest waits for the next payroll.
+ */
+export function vacationReturnPay(r: VacationReturn, available: Dec) {
+  const worth = (days: number) =>
+    Dec.of(r.base).div(DAYS_PER_MONTH).mul(days).round2();
+  let days = r.days;
+  while (days > 0 && worth(days).gt(available)) days--;
+  return {
+    days,
+    pending: r.days - days,
+    amount: worth(days),
+    formula: `− ${fmtAmount(r.base)} ÷ ${DAYS_PER_MONTH} × ${days} ${days === 1 ? 'día no tomado' : 'días no tomados'} · se pagaron en la planilla del ${fmtDay(r.paidIn.start)} al ${fmtDay(r.paidIn.end)}`,
+  };
+}
+
 /**
  * Pay of some vacations: the higher of the average monthly earnings and the
  * last salary, ÷ 30, per day.

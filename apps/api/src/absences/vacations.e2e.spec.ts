@@ -236,26 +236,17 @@ describe.skipIf(!base)('vacations (e2e)', () => {
     });
   });
 
-  it('cannot change once paid, and the payslip keeps the balance (FR-VAC-07)', async () => {
+  it('says which payroll paid them, and the payslip keeps the balance (FR-VAC-07)', async () => {
     await approveRun(run1);
-    for (const [step, body] of [
-      ['cancel', { reason: 'Cambio de planes' }],
-      ['end', { endDate: '2026-12-20' }],
-    ] as const) {
-      const res = await post(
-        absencesUrl(`/${anaVacation}/${step}`),
-        rrhh,
-        body,
-      ).expect(409);
-      expect(res.body.code).toBe('VACATION_PAID');
-    }
     const list = await request(http)
       .get(api(absencesUrl(`?employeeId=${ana}`)))
       .set(consulta)
       .expect(200);
     expect(list.body.data[0]).toMatchObject({
       warning: null,
-      payment: { payrollRunId: run1, periodStart: '2026-12-01' },
+      payment: { payrollRunId: run1, periodStart: '2026-12-01', days: 15 },
+      returns: [],
+      daysToReturn: 0,
     });
     expect((await lineOf(run1, ana)).result.vacationBalance).toEqual({
       days: 11.37, // 10 + the days earned from 1 to 15 dic

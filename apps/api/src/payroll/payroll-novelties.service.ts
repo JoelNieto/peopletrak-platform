@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import {
   type Database,
+  payrollLines,
   payrollNovelties,
   payrollRuns,
   type Tx,
@@ -16,6 +17,7 @@ import type { MembershipContext } from '../auth/request-context';
 import { DB } from '../db/db.module';
 import type { NoveltyInput } from './payroll-novelties.schemas';
 import {
+  adjustableRuns,
   fieldError,
   noveltyWindow,
   type PayrollStatus,
@@ -24,6 +26,7 @@ import {
   staffInPeriod,
 } from './payroll-runs.service';
 import { shortDate } from '../common/dates';
+import { fmtAmount } from './outputs/labels';
 
 type RunRow = typeof payrollRuns.$inferSelect;
 type NoveltyRow = typeof payrollNovelties.$inferSelect;
@@ -41,9 +44,9 @@ const LOCKED_MESSAGE: Partial<Record<PayrollStatus, string>> = {
   en_revision:
     'La planilla está en revisión. Para cambiar sus novedades, quien aprueba tiene que devolverla a borrador.',
   aprobada:
-    'La planilla está aprobada y ya no cambia. Registra la novedad en el período siguiente.',
+    'La planilla está aprobada y ya no cambia. Registra la novedad o el ajuste en el período siguiente.',
   pagada:
-    'La planilla está pagada y ya no cambia. Registra la novedad en el período siguiente.',
+    'La planilla está pagada y ya no cambia. Registra la novedad o el ajuste en el período siguiente.',
 };
 
 /**
@@ -185,6 +188,8 @@ export class PayrollNoveltiesService {
         'employeeId',
         'Este colaborador no está en la planilla de este período.',
       );
+    if (input.adjustsRunId)
+      await this.assertAdjusts(tx, run, input, input.adjustsRunId);
     const day = input.workDate;
     if (!day) return;
     const window = await noveltyWindow(tx, run);
@@ -202,6 +207,46 @@ export class PayrollNoveltiesService {
       throw fieldError(
         'workDate',
         `Salió el ${shortDate(employee.terminationDate)}: elige un día hasta esa fecha.`,
+      );
+  }
+
+  /**
+   * An adjustment corrects an earlier approved regular run that paid the
+   * employee, and never takes back more than it paid (FR-CIC-11).
+   */
+  private async assertAdjusts(
+    tx: Tx,
+    run: RunRow,
+    input: NoveltyInput,
+    originalId: string,
+  ) {
+    const originals = await adjustableRuns(tx, run);
+    if (!originals.some((r) => r.id === originalId))
+      throw fieldError(
+        'adjustsRunId',
+        'Elige una planilla regular ya aprobada, de un período anterior.',
+      );
+    const [paid] = await tx
+      .select({ gross: payrollLines.gross })
+      .from(payrollLines)
+      .where(
+        and(
+          eq(payrollLines.payrollRunId, originalId),
+          eq(payrollLines.employeeId, input.employeeId),
+        ),
+      );
+    if (!paid)
+      throw fieldError(
+        'adjustsRunId',
+        'Este colaborador no está en esa planilla.',
+      );
+    if (
+      input.kind === 'ajuste_salario_de_mas' &&
+      Number(input.amount) > Number(paid.gross)
+    )
+      throw fieldError(
+        'amount',
+        `Esa planilla le pagó B/. ${fmtAmount(paid.gross)}: usa ese monto o menos.`,
       );
   }
 }

@@ -36,6 +36,7 @@ function snapshot(n: NoveltyRow) {
     overtimeKind: n.overtimeKind,
     hours: n.hours,
     amount: n.amount,
+    adjustsRunId: n.adjustsRunId,
     description: n.description,
   };
 }

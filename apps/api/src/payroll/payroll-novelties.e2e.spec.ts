@@ -349,7 +349,7 @@ describe.skipIf(!base)('payroll novelties (e2e)', () => {
       description: 'Tarde',
     }).expect(409);
     expect(approved.body.message).toBe(
-      'La planilla está aprobada y ya no cambia. Registra la novedad en el período siguiente.',
+      'La planilla está aprobada y ya no cambia. Registra la novedad o el ajuste en el período siguiente.',
     );
 
     // The database refuses it too, whatever the API does.

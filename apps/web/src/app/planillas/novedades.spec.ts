@@ -28,6 +28,7 @@ const OVERTIME: PayrollNovelty = {
   createdBy: 'u1',
   createdAt: '2026-12-14T13:00:00Z',
   warning: null,
+  adjusts: null,
 };
 const BONUS: PayrollNovelty = {
   ...OVERTIME,
@@ -63,8 +64,13 @@ function run(
       { id: 'e1', firstName: 'Ana', lastName: 'Batista', position: 'Bodega' },
       { id: 'e2', firstName: 'Luis', lastName: 'Castillo', position: 'Caja' },
     ],
-  } as PayrollRunDetail;
+    frequency: 'quincenal',
+    adjustableRuns: [],
+    adjustments: [],
+  } as unknown as PayrollRunDetail;
 }
+
+const NOV = { id: 'r0', periodStart: '2026-11-16', periodEnd: '2026-11-30' };
 
 describe('Novedades', () => {
   let ctrl: HttpTestingController;
@@ -339,6 +345,69 @@ describe('Novedades', () => {
     expect(changed).toEqual([
       'Guardamos los cambios de la novedad. La planilla volvió a borrador: calcúlala otra vez.',
     ]);
+  });
+
+  it('records an adjustment of an approved payroll (FR-CIC-11)', async () => {
+    const OLD = {
+      id: 'r-1',
+      periodStart: '2026-11-01',
+      periodEnd: '2026-11-15',
+    };
+    const { el, settle, type, pick, submit, answer } = await open({
+      ...run('borrador', []),
+      adjustableRuns: [NOV, OLD],
+    });
+    button(el, 'Agregar novedad').click();
+    await settle();
+    await pick('Ajuste de otra planilla');
+    await submit();
+    expect(text(query(el, '#nov-run-error'))).toBe(
+      'Elige la planilla que corriges.',
+    );
+    expect(text(query(el, '#nov-run'))).toContain('2ª quincena de nov');
+    expect(text(query(el, '#nov-adjust-hint'))).toContain(
+      'Suma a los ingresos',
+    );
+    await type('#nov-adjust', 'ajuste_descuento_faltante');
+    expect(text(query(el, '#nov-adjust-hint'))).toContain('Se descuenta del');
+    await type('#nov-adjust', 'ajuste_descuento_de_mas');
+    expect(text(query(el, '#nov-adjust-hint'))).toContain('Se devuelve en el');
+    await type('#nov-adjust', 'ajuste_salario_de_mas');
+    expect(text(query(el, '#nov-adjust-hint'))).toContain('Baja los ingresos');
+    await type('#nov-employee', 'e1');
+    await type('#nov-run', 'r0');
+    await type('#nov-amount', '1,150.00');
+    await type('#nov-description', 'Se pagó de más');
+    await submit();
+    const req = await answer('POST', BASE, {
+      data: { id: 'n9', reopened: false, runStatus: 'borrador' },
+    });
+    expect(req.body).toEqual({
+      employeeId: 'e1',
+      kind: 'ajuste_salario_de_mas',
+      adjustsRunId: 'r0',
+      amount: '1150.00',
+      description: 'Se pagó de más',
+    });
+  });
+
+  it('lists an adjustment with the payroll it corrects, and edits it', async () => {
+    const { el, settle } = await open({
+      ...run('borrador', [
+        { ...BONUS, kind: 'ajuste_salario_de_mas', adjusts: NOV },
+      ]),
+      adjustableRuns: [NOV],
+    });
+    const row = text(query(el, 'tbody tr'));
+    expect(row).toContain('Ajuste: Salario pagado de más');
+    expect(row).toContain('Corrige la 2ª quincena de nov');
+    expect(row).toContain('−B/. 1,250.00');
+    button(el, 'Editar').click();
+    await settle();
+    expect(query<HTMLSelectElement>(el, '#nov-run').value).toBe('r0');
+    expect(query<HTMLSelectElement>(el, '#nov-adjust').value).toBe(
+      'ajuste_salario_de_mas',
+    );
   });
 
   it('removes a novedad after confirming, and shows a refusal in the dialog', async () => {

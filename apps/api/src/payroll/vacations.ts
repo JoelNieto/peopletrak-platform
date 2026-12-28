@@ -1,4 +1,5 @@
 import {
+  absenceDiscounts,
   absences,
   employees,
   employeeSalaryHistory,
@@ -6,6 +7,7 @@ import {
   payrollRuns,
   type Tx,
   vacationPayments,
+  vacationReturns,
 } from '@peopletrak/db';
 import {
   addMonths,
@@ -14,6 +16,7 @@ import {
   type LegalTables,
   type PayslipResult,
   type VacationPayment,
+  type VacationReturn,
 } from '@peopletrak/payroll-engine';
 import {
   and,
@@ -216,6 +219,135 @@ export async function vacationsFor(
         : null,
       tableVersion: v.tableVersion,
     });
+  }
+  return result;
+}
+
+/**
+ * Paid vacation days not taken and still to take back, by vacation
+ * (FR-CIC-11): the days paid, minus the ones the vacation has now, the ones
+ * already taken back, and the ones whose salary a run had discounted — there
+ * the vacation pay stands as the salary of the days worked.
+ */
+export async function vacationDaysOwed(
+  tx: Tx,
+  absenceIds: string[],
+): Promise<Map<string, number>> {
+  const owed = new Map<string, number>();
+  if (absenceIds.length === 0) return owed;
+  const paid = await tx
+    .select({
+      id: absences.id,
+      status: absences.status,
+      startDate: absences.startDate,
+      endDate: absences.endDate,
+      days: vacationPayments.days,
+    })
+    .from(vacationPayments)
+    .innerJoin(absences, eq(absences.id, vacationPayments.absenceId))
+    .where(inArray(vacationPayments.absenceId, absenceIds));
+  const discounted = await tx
+    .select({
+      absenceId: absenceDiscounts.absenceId,
+      day: absenceDiscounts.day,
+    })
+    .from(absenceDiscounts)
+    .where(inArray(absenceDiscounts.absenceId, absenceIds));
+  const returned = await tx
+    .select({
+      absenceId: vacationReturns.absenceId,
+      days: vacationReturns.days,
+    })
+    .from(vacationReturns)
+    .where(inArray(vacationReturns.absenceId, absenceIds));
+  for (const p of paid) {
+    const annulled = p.status === 'anulada';
+    const taken = annulled ? 0 : daysBetween(p.startDate, p.endDate) + 1;
+    const worked = discounted.filter(
+      (d) => d.absenceId === p.id && (annulled || d.day > p.endDate),
+    ).length;
+    const back = returned
+      .filter((r) => r.absenceId === p.id)
+      .reduce((n, r) => n + r.days, 0);
+    const days = p.days - taken - worked - back;
+    if (days > 0) owed.set(p.id, days);
+  }
+  return owed;
+}
+
+/**
+ * What a run takes back of vacations an earlier one paid and the employee did
+ * not take (FR-CIC-11), at the price they were paid. If a run between both is
+ * still open, that one takes it.
+ */
+export async function vacationReturnsFor(
+  tx: Tx,
+  run: RunRef,
+  staff: { id: string }[],
+): Promise<Map<string, VacationReturn[]>> {
+  const result = new Map<string, VacationReturn[]>();
+  if (staff.length === 0) return result;
+  const rows = await tx
+    .select({
+      id: absences.id,
+      employeeId: absences.employeeId,
+      tableVersion: absences.tableVersion,
+      start: payrollRuns.periodStart,
+      end: payrollRuns.periodEnd,
+      result: payrollLines.result,
+    })
+    .from(vacationPayments)
+    .innerJoin(absences, eq(absences.id, vacationPayments.absenceId))
+    .innerJoin(payrollRuns, eq(payrollRuns.id, vacationPayments.payrollRunId))
+    .innerJoin(
+      payrollLines,
+      and(
+        eq(payrollLines.payrollRunId, vacationPayments.payrollRunId),
+        eq(payrollLines.employeeId, absences.employeeId),
+      ),
+    )
+    .where(
+      and(
+        inArray(
+          absences.employeeId,
+          staff.map((s) => s.id),
+        ),
+        lt(payrollRuns.periodEnd, run.periodStart),
+      ),
+    )
+    .orderBy(asc(absences.startDate));
+  const owed = await vacationDaysOwed(
+    tx,
+    rows.map((r) => r.id),
+  );
+  if (owed.size === 0) return result;
+  const open = await tx
+    .select({ periodStart: payrollRuns.periodStart })
+    .from(payrollRuns)
+    .where(
+      and(
+        eq(payrollRuns.companyId, run.companyId),
+        eq(payrollRuns.kind, 'regular'),
+        inArray(payrollRuns.status, ['borrador', 'calculada', 'en_revision']),
+        lt(payrollRuns.periodStart, run.periodStart),
+      ),
+    );
+  for (const r of rows) {
+    const days = owed.get(r.id);
+    const base = (r.result as PayslipResult).lines.find(
+      (l) => l.vacation?.id === r.id,
+    )?.base;
+    if (!days || !base || open.some((o) => o.periodStart > r.end)) continue;
+    result.set(r.employeeId, [
+      ...(result.get(r.employeeId) ?? []),
+      {
+        absenceId: r.id,
+        days,
+        base,
+        paidIn: { start: r.start, end: r.end },
+        tableVersion: r.tableVersion,
+      },
+    ]);
   }
   return result;
 }

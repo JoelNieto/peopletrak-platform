@@ -29,6 +29,7 @@ import {
   overtimeEarning,
   type PayAlert,
   type PayslipResult,
+  type SalaryAdjustment,
 } from '@peopletrak/payroll-engine';
 import {
   and,
@@ -71,7 +72,13 @@ import {
   recurringDeductionsFor,
   settleRecurringDeductions,
 } from './recurring-deductions';
-import { recordVacationBalances, vacationsFor } from './vacations';
+import { type AdjustmentKind, isAdjustment } from './payroll-novelties.schemas';
+import { type RunAdjustment, runAdjustments } from './adjustments';
+import {
+  recordVacationBalances,
+  vacationReturnsFor,
+  vacationsFor,
+} from './vacations';
 
 type RunRow = typeof payrollRuns.$inferSelect;
 export type PayrollStatus = RunRow['status'];
@@ -155,6 +162,14 @@ export interface PayrollNovelty {
   createdAt: Date;
   /** Overtime above the legal daily or weekly limit; it is still paid. */
   warning: string | null;
+  /** The approved run an adjustment corrects (FR-CIC-11). */
+  adjusts: AdjustableRun | null;
+}
+
+export interface AdjustableRun {
+  id: string;
+  periodStart: string;
+  periodEnd: string;
 }
 
 export interface PayrollRunDetail extends PayrollRunSummary {
@@ -174,6 +189,10 @@ export interface PayrollRunDetail extends PayrollRunSummary {
     lastName: string;
     position: string;
   }[];
+  /** Approved runs an adjustment recorded here can correct, newest first. */
+  adjustableRuns: AdjustableRun[];
+  /** What later runs corrected of this one (FR-CIC-11). */
+  adjustments: RunAdjustment[];
 }
 
 const STATUS_LABEL: Record<PayrollStatus, string> = {
@@ -320,6 +339,26 @@ export async function noveltyWindow(
     from: previous ? addDays(previous.cutoffDate, 1) : run.periodStart,
     to: run.cutoffDate,
   };
+}
+
+/** The company's approved regular runs before this one: the ones it can correct (FR-CIC-11). */
+export function adjustableRuns(tx: Tx, run: RunRow): Promise<AdjustableRun[]> {
+  return tx
+    .select({
+      id: payrollRuns.id,
+      periodStart: payrollRuns.periodStart,
+      periodEnd: payrollRuns.periodEnd,
+    })
+    .from(payrollRuns)
+    .where(
+      and(
+        eq(payrollRuns.companyId, run.companyId),
+        eq(payrollRuns.kind, 'regular'),
+        inArray(payrollRuns.status, CLOSED),
+        lt(payrollRuns.periodEnd, run.periodStart),
+      ),
+    )
+    .orderBy(desc(payrollRuns.periodStart));
 }
 
 const DAILY_OVERTIME_LIMIT = 3;
@@ -646,6 +685,8 @@ export class PayrollRunsService {
 
       // Décimo runs take no novedades, so they list no one to record them for.
       const staff = run.kind === 'decimo' ? [] : await staffInPeriod(tx, run);
+      const adjustable =
+        run.kind === 'decimo' ? [] : await adjustableRuns(tx, run);
 
       return {
         ...summary,
@@ -667,6 +708,7 @@ export class PayrollRunsService {
           createdBy: n.createdBy,
           createdAt: n.createdAt,
           warning: overtime.warning(n),
+          adjusts: adjustable.find((r) => r.id === n.adjustsRunId) ?? null,
         })),
         noveltyWindow: await noveltyWindow(tx, run),
         staff: staff.map(({ id, firstName, lastName, position }) => ({
@@ -675,6 +717,8 @@ export class PayrollRunsService {
           lastName,
           position,
         })),
+        adjustableRuns: adjustable,
+        adjustments: await runAdjustments(tx, run.id),
       };
     });
   }
@@ -787,6 +831,10 @@ export class PayrollRunsService {
         tables,
       );
       const onVacation = await vacationsFor(tx, run, staff, tables);
+      const notTaken = await vacationReturnsFor(tx, run, staff);
+      const originals = new Map(
+        (await adjustableRuns(tx, run)).map((r) => [r.id, r]),
+      );
       const period = { start: run.periodStart, end: run.periodEnd };
       // Every employee has a salary from the hire date (FR-COL-04), so none is skipped.
       const results = staff.map((e) =>
@@ -811,9 +859,11 @@ export class PayrollRunsService {
                 salaryOn: (date) => salaryOn(e.id, date),
                 weeklyHours: e.weeklyHours,
                 tables,
+                originals,
               }),
               absences: absent.get(e.id),
               vacations: vacations?.payments,
+              vacationReturns: notTaken.get(e.id),
               recurringDeductions: owed.get(e.id),
               employerRiskRate: company.riskRate,
             },
@@ -1012,6 +1062,25 @@ const NOVELTY_LABEL = {
   descuento: 'Descuento',
 };
 
+/** Which side of the payslip each adjustment goes to, and its sign there. */
+const ADJUSTMENT: Record<
+  AdjustmentKind,
+  { salary: boolean; sign: '' | '-'; label: string }
+> = {
+  ajuste_salario_faltante: { salary: true, sign: '', label: 'Ajuste a favor' },
+  ajuste_salario_de_mas: { salary: true, sign: '-', label: 'Ajuste en contra' },
+  ajuste_descuento_de_mas: {
+    salary: false,
+    sign: '-',
+    label: 'Devolución de descuento',
+  },
+  ajuste_descuento_faltante: {
+    salary: false,
+    sign: '',
+    label: 'Descuento pendiente',
+  },
+};
+
 /**
  * One employee's novedades as payslip lines: overtime priced on the day it
  * was worked (#26), with the salary and the overtime table in force that day;
@@ -1024,12 +1093,32 @@ function noveltyLines(
     salaryOn: (date: string) => string;
     weeklyHours: number;
     tables: LegalTables;
+    originals: Map<string, AdjustableRun>;
   },
-): { extraEarnings: ExtraEarning[]; otherDeductions: OtherDeduction[] } {
+): {
+  extraEarnings: ExtraEarning[];
+  otherDeductions: OtherDeduction[];
+  salaryAdjustments: SalaryAdjustment[];
+} {
   const extraEarnings: ExtraEarning[] = [];
   const otherDeductions: OtherDeduction[] = [];
+  const salaryAdjustments: SalaryAdjustment[] = [];
   for (const n of novelties) {
-    if (n.kind === 'horas_extra') {
+    if (isAdjustment(n.kind)) {
+      const { salary, sign, label } = ADJUSTMENT[n.kind];
+      const original = ctx.originals.get(n.adjustsRunId as string);
+      const line = {
+        label: `${label}: ${n.description}`,
+        amount: `${sign}${n.amount}`,
+        adjusts: { runId: n.adjustsRunId as string },
+      };
+      const of = original
+        ? `Corrige la planilla del ${shortDate(original.periodStart)} al ${shortDate(original.periodEnd)}`
+        : 'Corrige una planilla anterior';
+      if (salary) salaryAdjustments.push({ ...line, formula: of });
+      else
+        otherDeductions.push({ ...line, code: 'AJUSTE_DESCUENTO', detail: of });
+    } else if (n.kind === 'horas_extra') {
       const date = n.workDate as string;
       const he = overtimeEarning(
         {
@@ -1073,7 +1162,7 @@ function noveltyLines(
       });
     }
   }
-  return { extraEarnings, otherDeductions };
+  return { extraEarnings, otherDeductions, salaryAdjustments };
 }
 
 function calculate(run: () => PayslipResult): PayslipResult {

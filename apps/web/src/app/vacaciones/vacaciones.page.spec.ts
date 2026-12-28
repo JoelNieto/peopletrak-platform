@@ -31,6 +31,8 @@ const PENDING: Absence = {
   warning: null,
   discounts: [],
   payment: null,
+  returns: [],
+  daysToReturn: 0,
 };
 const VACATION: Absence = {
   ...PENDING,
@@ -366,12 +368,22 @@ describe('VacacionesPage', () => {
     );
   });
 
-  it('leaves paid vacations without actions', async () => {
-    const { el } = await open([
+  it('ends or annuls paid vacations, saying the days are taken back (FR-CIC-11)', async () => {
+    const { el, click } = await open([
       {
         ...VACATION,
         status: 'aprobada',
+        daysToReturn: 1,
+        returns: [
+          {
+            payrollRunId: 'r2',
+            periodStart: '2026-12-16',
+            periodEnd: '2026-12-31',
+            days: 2,
+          },
+        ],
         payment: {
+          days: 18,
           payrollRunId: 'r1',
           periodStart: '2026-12-01',
           periodEnd: '2026-12-15',
@@ -388,7 +400,17 @@ describe('VacacionesPage', () => {
       'Pagadas en la planilla del 1 dic 2026 al 15 dic 2026',
     );
     expect(el.textContent).toContain('Sin efecto');
-    expect(text(query(el, '.row-actions'))).toBe('');
+    expect(el.textContent?.replace(/\s+/g, ' ')).toContain(
+      '2 días sin tomar: se descontaron en la planilla del 16 dic 2026',
+    );
+    expect(el.textContent?.replace(/\s+/g, ' ')).toContain(
+      '1 día sin tomar: se descuenta en la planilla siguiente',
+    );
+    for (const name of ['Terminar antes', 'Anular']) {
+      await click(`${name} Vacaciones de Ana Batista`);
+      expect(text(query(el, 'dialog'))).toContain('Ya se pagaron');
+      query<HTMLDialogElement>(el, 'dialog').close();
+    }
   });
 
   it('switches to the balances and the calendar through the URL', async () => {

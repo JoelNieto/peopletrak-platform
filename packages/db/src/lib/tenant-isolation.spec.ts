@@ -28,6 +28,7 @@ import {
   recurringDeductions,
   payrollRuns,
   vacationPayments,
+  vacationReturns,
 } from './schema';
 import { loadLegalTables, seedLegalTables } from './seed-legal-tables';
 
@@ -544,7 +545,7 @@ describe.skipIf(!url)('database (PostgreSQL)', () => {
       await update({ endDate: '2027-03-03' });
     });
 
-    it('pays vacations once, and freezes the paid ones', async () => {
+    it('pays vacations once, and takes back no more days than it paid', async () => {
       const [emp] = await withTenant(app.db, ORG_A, (tx) =>
         tx.select().from(employees),
       );
@@ -591,14 +592,29 @@ describe.skipIf(!url)('database (PostgreSQL)', () => {
         withTenant(app.db, ORG_A, (tx) => tx.delete(vacationPayments)),
         /permission denied/,
       );
+      // They can end earlier even over a day already discounted (FR-CIC-11).
+      await withTenant(app.db, ORG_A, async (tx) => {
+        await tx.insert(absenceDiscounts).values({
+          organizationId: ORG_A,
+          absenceId: vacation.id,
+          payrollRunId: run.id,
+          day: '2027-05-07',
+        });
+        await tx
+          .update(absences)
+          .set({ endDate: '2027-05-05' })
+          .where(eq(absences.id, vacation.id));
+      });
+      const giveBack = (org: string, days: number) =>
+        withTenant(app.db, org, (tx) =>
+          tx.insert(vacationReturns).values({ ...payment, days }),
+        );
+      await expectDbError(giveBack(ORG_B, 1), /row-level security|than paid/);
+      await expectDbError(giveBack(ORG_A, 6), /than paid/);
+      await giveBack(ORG_A, 1);
       await expectDbError(
-        withTenant(app.db, ORG_A, (tx) =>
-          tx
-            .update(absences)
-            .set({ endDate: '2027-05-05' })
-            .where(eq(absences.id, vacation.id)),
-        ),
-        /already paid/,
+        withTenant(app.db, ORG_A, (tx) => tx.delete(vacationReturns)),
+        /permission denied/,
       );
       await expectDbError(
         withTenant(app.db, ORG_A, (tx) =>

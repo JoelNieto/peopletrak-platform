@@ -1,4 +1,8 @@
-import type { PayrollRunLine, PayrollStatus } from './api.types';
+import type {
+  AdjustmentKind,
+  PayrollRunLine,
+  PayrollStatus,
+} from './api.types';
 import { MONTH_NAMES, daysInMonth } from './dates';
 
 /** The cycle, in order (FRD-05 FR-CIC-06/08). */
@@ -132,6 +136,25 @@ export function previousPeriod(frequency: Frequency, period: Period): Period {
   return periodContaining(frequency, prev);
 }
 
+/** Adjustments of an approved run (FR-CIC-11), and which way each one goes. */
+export const ADJUSTMENTS: Record<
+  AdjustmentKind | 'vacaciones_no_tomadas',
+  { label: string; minus: boolean }
+> = {
+  ajuste_salario_faltante: { label: 'Salario que faltó pagar', minus: false },
+  ajuste_salario_de_mas: { label: 'Salario pagado de más', minus: true },
+  ajuste_descuento_de_mas: { label: 'Descuento cobrado de más', minus: false },
+  ajuste_descuento_faltante: {
+    label: 'Descuento que faltó hacer',
+    minus: true,
+  },
+  vacaciones_no_tomadas: { label: 'Vacaciones no tomadas', minus: true },
+};
+
+export function isAdjustment(kind: string): kind is AdjustmentKind {
+  return kind.startsWith('ajuste_');
+}
+
 /** The amounts the run table shows per employee, from the engine's payslip lines. */
 export function lineBreakdown(line: PayrollRunLine) {
   const amount = (code: string) =>
@@ -142,6 +165,8 @@ export function lineBreakdown(line: PayrollRunLine) {
   const css = amount('CSS') + amount('CSS_DECIMO');
   const se = amount('SE');
   const isr = amount('ISR');
-  const other = Math.max(0, Number(line.deductions) - css - se - isr);
+  // Can be negative: an adjustment that gives back a deduction (FR-CIC-11).
+  const other =
+    Math.round((Number(line.deductions) - css - se - isr) * 100) / 100 || 0;
   return { css, se, isr, other };
 }

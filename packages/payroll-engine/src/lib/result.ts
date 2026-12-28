@@ -11,7 +11,10 @@ export interface PayLine {
   code: string;
   label: string;
   kind: LineKind;
-  /** Rounded to two decimals; deductions are positive numbers. */
+  /**
+   * Rounded to two decimals. Deductions are positive numbers; only an
+   * adjustment is negative: pay taken back, or a deduction given back.
+   */
   amount: Amount;
   base?: Amount;
   rate?: Percent;
@@ -27,6 +30,13 @@ export interface PayLine {
   absences?: { id: string; days: IsoDate[] }[];
   /** Set on a vacation line: the vacations it pays, in full (FR-VAC-04). */
   vacation?: { id: string; days: number };
+  /**
+   * Set on the line that takes back paid vacation days not taken
+   * (FR-CIC-11): a negative earning.
+   */
+  vacationReturn?: { id: string; days: number };
+  /** Set on an adjustment: the approved run it corrects (FR-CIC-11). */
+  adjusts?: { runId: string };
 }
 
 export type AlertCode =
@@ -40,7 +50,9 @@ export type AlertCode =
   /** Unpaid days of closed periods that did not fit in this salary: they stay for the next payroll. */
   | 'ABSENCE_CARRIED_OVER'
   /** Vacations that began before the first payroll: discounted here, but paid outside. */
-  | 'VACATION_PAID_OUTSIDE';
+  | 'VACATION_PAID_OUTSIDE'
+  /** Paid vacation days not taken that did not fit in this pay: they stay for the next payroll. */
+  | 'VACATION_RETURN_CARRIED_OVER';
 
 export interface PayAlert {
   code: AlertCode;
